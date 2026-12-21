@@ -1,0 +1,27 @@
+name: Lions reporting smoke tests
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'automation/reporting/**'
+      - '.github/workflows/lions-reporting.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-report-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install document renderer and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-writer fonts-crosextra-carlito
+      - name: Install reporting dependencies
+        run: python -m pip install -r automation/reporting/requirements.txt
+      - name: Validate synthetic reports
+        working-directory: automation/reporting
+        run: python -m unittest discover -v
