@@ -91,7 +91,7 @@ export default async function EditCampaignPage({
       {linksTableMissing && (
         <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <strong>Activity linking is unavailable.</strong> The <code>campaign_activities</code> table
-          doesn&apos;t exist yet — run migration <code>0089_content_relationships.sql</code> on this
+          doesn&apos;t exist yet — run migration <code>0091_content_relationships.sql</code> on this
           Supabase project. Until then, activities you select below won&apos;t be saved and the public
           campaign statistics will stay empty.
         </div>
