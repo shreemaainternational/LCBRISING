@@ -18,14 +18,16 @@ export function CheckinScanner() {
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    queueMicrotask(() => { setError(null); setResult(null); });
+    // Reset scan state each time the camera is (re)opened.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setError(null); setResult(null);
 
     type BarcodeDetectorCtor = new (opts: { formats: string[] }) => {
       detect(source: CanvasImageSource): Promise<{ rawValue?: string }[]>;
     };
     const BD = (globalThis as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
     if (!BD) {
-      queueMicrotask(() => setError("This browser doesn't support live QR scanning. Use the file picker below."));
+      setError("This browser doesn't support live QR scanning. Use the file picker below.");
       return;
     }
 
@@ -77,7 +79,7 @@ export function CheckinScanner() {
           <div className="relative aspect-square w-full bg-black rounded-xl overflow-hidden">
             <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" playsInline muted />
             <div className="absolute inset-0 pointer-events-none">
-              <div className="absolute inset-x-8 inset-y-12 border-2 border-amber-400/80 rounded-2xl" />
+              <div className="absolute inset-x-8 inset-y-12 border-2 border-blue-600/80 rounded-2xl" />
             </div>
             <button type="button" onClick={() => setOpen(false)}
               className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center">

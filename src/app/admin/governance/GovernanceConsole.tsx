@@ -3,7 +3,7 @@ import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Building2, MoveRight, RefreshCw, Sparkles, Loader2, AlertCircle,
-  CheckCircle2, History, Activity, MapPin, Tag, ChevronDown,
+  CheckCircle2, History, Activity, MapPin, ChevronDown,
 } from 'lucide-react';
 
 export interface ClubRow {
@@ -54,7 +54,7 @@ const CLUB_CATEGORIES = [
 ];
 
 const RISK_PILL = (s: number | null): { label: string; cls: string } => {
-  if (s == null)   return { label: '—',         cls: 'bg-gray-100 text-gray-500' };
+  if (s == null)   return { label: 'New',       cls: 'bg-gray-100 text-gray-500' };
   if (s >= 85)     return { label: 'Thriving',  cls: 'bg-emerald-100 text-emerald-700' };
   if (s >= 70)     return { label: 'Healthy',   cls: 'bg-lime-100 text-lime-700' };
   if (s >= 50)     return { label: 'Watch',     cls: 'bg-amber-100 text-amber-800' };
@@ -107,7 +107,7 @@ export function GovernanceConsole({ clubs: initialClubs, zones, districts, histo
   function toggle(id: string) {
     setSelected((s) => {
       const next = new Set(s);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) next.delete(id); else next.add(id);
       return next;
     });
   }

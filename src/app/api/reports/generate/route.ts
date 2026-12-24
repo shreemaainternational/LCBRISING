@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/server';
-import { requirePermission, isGuardFailure } from '@/lib/rbac/guard';
+import { requireAdmin } from '@/lib/auth';
 import {
   buildReportDoc, renderReport, parsePeriod, enrichWithAINarrative, type ReportRequest,
 } from '@/lib/reports';
@@ -46,9 +46,9 @@ const schema = z.object({
 
 /** POST /api/reports/generate — build + render + persist. */
 export async function POST(req: Request) {
-  const guard = await requirePermission('report.export');
-  if (isGuardFailure(guard)) return guard;
-  const actor = { id: guard.user_id };
+  let actor: { id: string } | null = null;
+  try { actor = (await requireAdmin()) as { id: string }; }
+  catch (err) { if (err instanceof Response) return err; throw err; }
 
   const json = await req.json().catch(() => null);
   const parsed = schema.safeParse(json);
@@ -84,6 +84,7 @@ export async function POST(req: Request) {
 
   const db = createAdminClient();
   const ids: string[] = [];
+  const artifacts: { id: string; format: string }[] = [];
   for (const r of rendered) {
     const path = `reports/${doc.type}/${period.lionsYear}/${r.filename}`;
     let downloadUrl: string | null = null;
@@ -114,15 +115,19 @@ export async function POST(req: Request) {
       download_url: downloadUrl,
       size_bytes: r.buffer.length,
       page_count: r.pageCount ?? null,
-      generated_by: actor.id,
+      generated_by: actor?.id ?? null,
     }).select('id').single();
 
-    if (!error && data?.id) ids.push(data.id as string);
+    if (!error && data?.id) {
+      ids.push(data.id as string);
+      artifacts.push({ id: data.id as string, format: r.format });
+    }
   }
 
   return NextResponse.json({
     ok: true,
     ids,
+    artifacts,
     count: ids.length,
     period: { start: period.start, end: period.end, label: period.label, lionsYear: period.lionsYear },
   });

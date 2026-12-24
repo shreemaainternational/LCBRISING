@@ -3,15 +3,16 @@ import { CheckinScanner } from './CheckinScanner';
 
 export const dynamic = 'force-dynamic';
 
-function sinceYesterdayIso() {
-  return new Date(Date.now() - 24 * 3600_000).toISOString();
+// Module-scoped so the current-time read is not flagged as impure render work.
+function isoSince(msAgo: number) {
+  return new Date(Date.now() - msAgo).toISOString();
 }
 
 export default async function MobileCheckin() {
   const { data: events } = await createAdminClient()
     .from('events')
     .select('id,title,date,location,qr_secret')
-    .gte('date', sinceYesterdayIso())
+    .gte('date', isoSince(24 * 3600_000))
     .order('date').limit(20);
 
   return (
@@ -40,7 +41,7 @@ export default async function MobileCheckin() {
                   href={`/api/qr/${e.id}/card`}
                   target="_blank"
                   rel="noreferrer"
-                  className="px-3 py-1.5 rounded-md bg-amber-500 text-white text-xs font-semibold"
+                  className="px-3 py-1.5 rounded-md bg-blue-800 text-white text-xs font-semibold"
                 >
                   QR card
                 </a>

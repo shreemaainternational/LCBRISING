@@ -1,8 +1,10 @@
 import Link from 'next/link';
-import { Plus, FileText, Sparkles } from 'lucide-react';
+import { Plus, FileText, Sparkles, Coins } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured, integrations } from '@/lib/env';
 import { formatDate } from '@/lib/utils';
+import { LionsBlogSyncButton } from '@/components/admin/LionsBlogSyncButton';
+import { BlogRowActions } from '@/components/admin/BlogRowActions';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,18 +26,35 @@ type Row = {
 export default async function AdminBlogIndex() {
   let posts: Row[] = [];
   let tableMissing = false;
+  let aiSpend = { calls: 0, cost_usd: 0 };
   if (isSupabaseConfigured()) {
     try {
       const supabase = await createClient();
-      const { data, error } = await supabase
-        .from('blog_posts')
-        .select(
-          'id, title, slug, category, language, is_published, is_featured, story_type, published_at, view_count, updated_at, author_name',
-        )
-        .order('updated_at', { ascending: false })
-        .limit(100);
-      if (error) tableMissing = error.message.includes('does not exist');
-      posts = (data ?? []) as Row[];
+      const startOfMonth = new Date(
+        Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1),
+      ).toISOString();
+      const [postsRes, usageRes] = await Promise.all([
+        supabase
+          .from('blog_posts')
+          .select(
+            'id, title, slug, category, language, is_published, is_featured, story_type, published_at, view_count, updated_at, author_name',
+          )
+          .is('deleted_at', null)
+          .order('updated_at', { ascending: false })
+          .limit(100),
+        supabase
+          .from('ai_generations')
+          .select('cost_usd')
+          .gte('created_at', startOfMonth),
+      ]);
+      if (postsRes.error)
+        tableMissing = postsRes.error.message.includes('does not exist');
+      posts = (postsRes.data ?? []) as Row[];
+      const usageRows = (usageRes.data ?? []) as Array<{ cost_usd: number | null }>;
+      aiSpend = {
+        calls: usageRows.length,
+        cost_usd: usageRows.reduce((s, r) => s + (Number(r.cost_usd) || 0), 0),
+      };
     } catch {
       tableMissing = true;
     }
@@ -46,19 +65,35 @@ export default async function AdminBlogIndex() {
 
   return (
     <div>
-      <div className="flex items-start justify-between mb-8">
+      <div className="flex items-start justify-between mb-8 gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-navy-800 mb-1">Newsroom</h1>
+          <h1 className="text-3xl font-bold text-navy-800 mb-1">Blog</h1>
           <p className="text-gray-600">
             Manage blog posts, news, and stories. {published} published · {drafts} drafts.
           </p>
         </div>
-        <Link
-          href="/admin/blog/new"
-          className="btn-gold inline-flex h-11 px-5 rounded-md items-center gap-2"
-        >
-          <Plus size={16} aria-hidden /> New post
-        </Link>
+        <div className="flex items-center gap-3">
+          {integrations.openai && (
+            <div className="hidden md:flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs">
+              <Coins size={14} className="text-brand-600" aria-hidden />
+              <div className="leading-tight">
+                <div className="font-semibold text-navy-800">
+                  ${aiSpend.cost_usd.toFixed(4)}
+                </div>
+                <div className="text-gray-500">
+                  AI spend this month · {aiSpend.calls} call{aiSpend.calls === 1 ? '' : 's'}
+                </div>
+              </div>
+            </div>
+          )}
+          <LionsBlogSyncButton />
+          <Link
+            href="/admin/blog/new"
+            className="btn-gold inline-flex h-11 px-5 rounded-md items-center gap-2"
+          >
+            <Plus size={16} aria-hidden /> New post
+          </Link>
+        </div>
       </div>
 
       {!integrations.openai && (
@@ -104,6 +139,7 @@ export default async function AdminBlogIndex() {
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Published</th>
                 <th className="px-4 py-3 text-right">Views</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -143,6 +179,9 @@ export default async function AdminBlogIndex() {
                     {p.published_at ? formatDate(p.published_at) : '—'}
                   </td>
                   <td className="px-4 py-3 text-right text-gray-700">{p.view_count ?? 0}</td>
+                  <td className="px-4 py-3">
+                    <BlogRowActions id={p.id} title={p.title} />
+                  </td>
                 </tr>
               ))}
             </tbody>

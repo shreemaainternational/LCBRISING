@@ -1,72 +1,63 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Bell } from 'lucide-react';
+import { Bell, Settings } from 'lucide-react';
 import { getCurrentMember } from '@/lib/auth';
+import { env } from '@/lib/env';
 import { MobileTabBar } from './MobileTabBar';
 import { MobileServiceWorker } from './MobileServiceWorker';
 
+const DISTRICT_CODE = '3232F1';
+
 export const metadata = {
-  title: 'Lions Mobile · Baroda Rising Star',
+  title: 'Lions District 3232F1 · Service First',
   viewport: 'width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no',
-  themeColor: '#0B1F4D',
+  themeColor: '#1e40af',
 };
 
 export default async function MobileLayout({ children }: { children: React.ReactNode }) {
   const member = await getCurrentMember();
   if (!member) redirect('/login?redirectTo=/m');
 
-  const initial = member.name.charAt(0).toUpperCase();
-  const isSandbox = process.env.NEXT_PUBLIC_ENV !== 'production';
-
   return (
-    <div
-      className="min-h-screen bg-gradient-to-b from-slate-100 to-gray-50 flex flex-col"
-      style={{ paddingTop: 'env(safe-area-inset-top)' }}
-    >
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-navy-900/95 text-white backdrop-blur supports-[backdrop-filter]:bg-navy-900/85">
-        <div className="px-4 py-2.5 flex items-center justify-between">
-          <Link href="/m" className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 ring-1 ring-amber-400/30 text-lg">
-              🦁
+    // Neutral backdrop that only shows on ≥sm screens, so the mobile app
+    // renders as a centered phone-width column (a device frame) on desktop
+    // while staying edge-to-edge on real phones.
+    <div className="min-h-screen bg-[#eef1f5] sm:bg-gradient-to-b sm:from-slate-200 sm:to-slate-300">
+      <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col bg-[#eef1f5] sm:shadow-2xl sm:ring-1 sm:ring-black/5">
+      <header
+        className="sticky top-0 z-30 bg-[#1e40af] text-white shadow-md"
+        style={{ paddingTop: 'env(safe-area-inset-top)' }}
+      >
+        <div className="px-4 py-3 flex items-center justify-between gap-3">
+          <Link href="/m" className="flex items-center gap-3 min-w-0">
+            <span className="h-11 w-11 rounded-full bg-white flex items-center justify-center ring-1 ring-white/40 flex-none overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={env.NEXT_PUBLIC_BRAND_LOGO_URL || '/logo.png'}
+                alt="Lions District 3232F1"
+                className="h-9 w-9 object-contain"
+              />
             </span>
-            <div className="leading-tight">
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-semibold tracking-tight">LCBRS</span>
-                {isSandbox && (
-                  <span className="rounded bg-amber-500/20 px-1 py-px text-[8px] font-bold uppercase tracking-wider text-amber-300 ring-1 ring-amber-400/30">
-                    Sandbox
-                  </span>
-                )}
-              </div>
-              <div className="text-[10px] text-amber-200/70 -mt-px font-medium">
-                District 3232 FI
-              </div>
-            </div>
+            <span className="leading-tight min-w-0">
+              <span className="block text-lg font-extrabold truncate">District {DISTRICT_CODE}</span>
+              <span className="block text-xs text-blue-100/90 -mt-0.5">Service First</span>
+            </span>
           </Link>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/m/profile"
-              className="relative flex h-9 w-9 items-center justify-center rounded-full text-white/80 ring-1 ring-white/10 hover:bg-white/10 transition"
-              aria-label="Notifications"
-            >
-              <Bell size={16} />
-              <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-amber-400" />
+          <div className="flex items-center gap-1.5 flex-none">
+            <Link href="/m/events" aria-label="Updates" className="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center">
+              <Bell size={20} />
             </Link>
-            <Link
-              href="/m/profile"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-amber-600 text-navy-900 text-sm font-bold shadow-sm ring-1 ring-amber-300/30"
-              aria-label={member.name}
-            >
-              {initial}
+            <Link href="/m/profile" aria-label="Settings" className="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center">
+              <Settings size={20} />
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 pb-24 px-4 pt-4 max-w-screen-sm w-full mx-auto">
+      <main className="flex-1 pb-24 px-4 pt-4 w-full space-y-4">
         {children}
       </main>
+      </div>
 
       <MobileTabBar />
       <MobileServiceWorker />

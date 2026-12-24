@@ -30,7 +30,7 @@ interface AiOutput {
   scenes?: { text: string; duration_seconds?: number }[];
 }
 
-export function CreativeBuilder() {
+export function CreativeBuilder({ canvaConnected = false }: { canvaConnected?: boolean }) {
   const [type, setType] = useState<ContentType>('social_post');
   const [form, setForm] = useState({
     title: '', description: '', location: 'Vadodara',
@@ -43,12 +43,13 @@ export function CreativeBuilder() {
   const [creative, setCreative] = useState<{ id: string; status: string; output_url?: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [posted, setPosted] = useState<string[] | null>(null);
 
   const tpl = TYPES.find((t) => t.key === type)!;
 
   async function generate() {
-    setBusy('ai'); setError(null); setContent(null);
+    setBusy('ai'); setError(null); setNotice(null); setContent(null);
     try {
       const res = await fetch('/api/ai/generate-content', {
         method: 'POST',
@@ -58,6 +59,16 @@ export function CreativeBuilder() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'AI failed');
       setContent(json.content);
+      if (json.source === 'template') {
+        setNotice(
+          json.ai_error
+            ? `Used hand-written template (OpenAI error: ${String(json.ai_error).slice(0, 120)}). Edit the text below as needed.`
+            : 'Used hand-written template — paste an OpenAI key at /admin/integrations/openai to enable AI generation. The content below is editable.',
+        );
+      } else if (json.audit_warning) {
+        // AI worked, only the bookkeeping insert failed — surface as a soft notice.
+        setNotice(`Content generated. (Note: usage log skipped — ${String(json.audit_warning).slice(0, 120)})`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally { setBusy(null); }
@@ -65,6 +76,10 @@ export function CreativeBuilder() {
 
   async function design() {
     if (!tpl.canvaTemplate) return;
+    if (!canvaConnected) {
+      setNotice('Canva is not connected yet. Connect an account at /admin/integrations/canva to generate designs.');
+      return;
+    }
     setBusy('canva'); setError(null); setCreative(null);
     try {
       const res = await fetch('/api/canva/generate-design', {
@@ -195,14 +210,31 @@ export function CreativeBuilder() {
 
         <Card>
           <CardHeader><CardTitle>3. Generate</CardTitle></CardHeader>
-          <CardContent className="flex flex-wrap gap-3">
-            <Button onClick={generate} disabled={!form.title || busy !== null}>
-              {busy === 'ai' ? 'Generating…' : '✨ Generate Content (AI)'}
-            </Button>
-            {tpl.canvaTemplate && (
-              <Button onClick={design} variant="outline" disabled={busy !== null || !content}>
-                {busy === 'canva' ? 'Designing…' : `🎨 Generate Design (Canva: ${tpl.canvaTemplate})`}
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap gap-3">
+              <Button onClick={generate} disabled={!form.title || busy !== null}>
+                {busy === 'ai' ? 'Generating…' : '✨ Generate Content (AI)'}
               </Button>
+              {tpl.canvaTemplate && (
+                canvaConnected ? (
+                  <Button onClick={design} variant="outline" disabled={busy !== null || !content}>
+                    {busy === 'canva' ? 'Designing…' : `🎨 Generate Design (Canva: ${tpl.canvaTemplate})`}
+                  </Button>
+                ) : (
+                  <a
+                    href="/admin/integrations/canva"
+                    className="inline-flex items-center gap-2 h-10 px-4 rounded-md border border-navy-800 text-navy-800 text-sm font-medium hover:bg-navy-800 hover:text-white transition-colors"
+                  >
+                    🎨 Connect Canva to generate designs →
+                  </a>
+                )
+              )}
+            </div>
+            {tpl.canvaTemplate && !canvaConnected && (
+              <p className="text-xs text-gray-500">
+                AI text still works without Canva — only the flyer/design step needs a connected
+                Canva account.
+              </p>
             )}
           </CardContent>
         </Card>
@@ -239,6 +271,11 @@ export function CreativeBuilder() {
           </CardContent>
         </Card>
 
+        {notice && !error && (
+          <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+            {notice}
+          </p>
+        )}
         {error && <p className="text-sm text-red-600">{error}</p>}
       </div>
 
@@ -300,6 +337,9 @@ export function CreativeBuilder() {
             <CardContent>
               {creative.status === 'ready' && creative.output_url ? (
                 <a href={creative.output_url} target="_blank" rel="noreferrer">
+                  {/* Admin-only preview of an externally rendered Canva design of
+                      unknown dimensions; next/image optimisation adds no value here. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={creative.output_url} alt="design preview" className="rounded border" />
                 </a>
               ) : creative.status === 'failed' ? (

@@ -18,7 +18,9 @@ export const LIONS_ROLE_VALUES = [
 
 export const enterpriseMemberSchema = memberSchema.extend({
   district_id: z.string().uuid().optional().nullable(),
-  lions_member_id: z.string().max(64).optional().nullable(),
+  // Membership number (LCI member ID) is mandatory when adding a member.
+  // Updates use enterpriseMemberSchema.partial(), so this stays optional there.
+  lions_member_id: z.string().trim().min(1, 'Membership number is required').max(64),
   lions_role: z.enum(LIONS_ROLE_VALUES).optional().nullable(),
   whatsapp: z.string().max(32).optional().nullable(),
   birthday: z.string().optional().nullable(),
@@ -56,6 +58,22 @@ export const officerSchema = z.object({
   term_end: z.string().optional().nullable(),
   status: z.enum(['active', 'past', 'pending']).default('active'),
   notes: z.string().max(2000).optional().nullable(),
+  // Lions portal "Manage Officers" fields.
+  officer_type: z.enum(['officer', 'chairperson']).optional().nullable(),
+  is_district_cabinet: z.boolean().optional(),
+  address: z.string().max(2000).optional().nullable(),
+  contact_phone: z.string().max(50).optional().nullable(),
+  contact_email: z.string().max(200).optional().nullable(),
+});
+
+/** PATCH payload for ending an assignment or adding an officer address. */
+export const officerUpdateSchema = z.object({
+  status: z.enum(['active', 'past', 'pending']).optional(),
+  term_end: z.string().optional().nullable(),
+  address: z.string().max(2000).optional().nullable(),
+  contact_phone: z.string().max(50).optional().nullable(),
+  contact_email: z.string().max(200).optional().nullable(),
+  notes: z.string().max(2000).optional().nullable(),
 });
 
 export const attendanceSchema = z.object({
@@ -70,9 +88,22 @@ export const attendanceSchema = z.object({
 
 export const transferSchema = z.object({
   to_club_id: z.string().uuid(),
+  // Accepted for older callers but ignored: the district is derived from
+  // the target club so it can never disagree with the hierarchy.
   to_district_id: z.string().uuid().optional().nullable(),
-  effective_on: z.string().optional(),
+  effective_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   reason: z.string().max(500).optional().nullable(),
+  preview: z.boolean().optional(),
+  request_id: z.string().min(8).max(100).optional(),
+});
+
+export const bulkTransferSchema = z.object({
+  member_ids: z.array(z.string().uuid()).min(1).max(200),
+  to_club_id: z.string().uuid(),
+  effective_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  reason: z.string().max(500).optional().nullable(),
+  preview: z.boolean().optional(),
+  batch_id: z.string().min(8).max(80).optional(),
 });
 
 export const duesSchema = z.object({
@@ -99,6 +130,7 @@ export const activitySchema = z.object({
   description: z.string().optional(),
   category: z.string().optional(),
   beneficiaries: z.number().int().nonnegative().default(0),
+  lion_members_count: z.number().int().nonnegative().default(0),
   service_hours: z.number().nonnegative().default(0),
   amount_raised: z.number().nonnegative().default(0),
   date: z.string(),
@@ -116,6 +148,7 @@ export const eventSchema = z.object({
   capacity: z.number().int().positive().optional(),
   is_public: z.boolean().default(true),
   cover_url: z.string().url().optional(),
+  category: z.string().max(60).optional(),
 });
 
 export const rsvpSchema = z.object({

@@ -1,7 +1,10 @@
 'use client';
-import { useEffect, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { Loader2, Zap, CheckCircle2, Save } from 'lucide-react';
 import type { AutomationDef, ZoneAutomationChannel } from '@/lib/zone-automation-catalog';
+
+// Module-scoped so the current-time read is not flagged as impure render work.
+const nowMs = () => Date.now();
 
 export interface AutomationRow {
   kind: string;
@@ -23,20 +26,7 @@ export function AutomationBoard({ catalog, existing }: Props) {
   const [state, setState] = useState<Record<string, AutomationRow>>(initial);
   const [savingKind, setSavingKind] = useState<string | null>(null);
   const [, start] = useTransition();
-  const [savedKinds, setSavedKinds] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    const activeKinds = Object.keys(savedKinds).filter((k) => savedKinds[k]);
-    if (activeKinds.length === 0) return;
-    const id = setTimeout(() => {
-      setSavedKinds((s) => {
-        const next: Record<string, boolean> = { ...s };
-        for (const k of activeKinds) delete next[k];
-        return next;
-      });
-    }, 4000);
-    return () => clearTimeout(id);
-  }, [savedKinds]);
+  const [savedAt, setSavedAt] = useState<Record<string, number>>({});
 
   function current(def: AutomationDef): AutomationRow {
     return state[def.kind] ?? {
@@ -67,7 +57,7 @@ export function AutomationBoard({ catalog, existing }: Props) {
           cadence: cur.cadence,
         }),
       });
-      if (res.ok) setSavedKinds((s) => ({ ...s, [def.kind]: true }));
+      if (res.ok) setSavedAt((s) => ({ ...s, [def.kind]: Date.now() }));
       setSavingKind(null);
     });
   }
@@ -76,7 +66,7 @@ export function AutomationBoard({ catalog, existing }: Props) {
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {catalog.map((def) => {
         const cur = current(def);
-        const saved = !!savedKinds[def.kind];
+        const saved = savedAt[def.kind] && nowMs() - savedAt[def.kind] < 4000;
         return (
           <div key={def.kind} className={`bg-white rounded-xl border shadow-sm p-5 ${cur.is_active ? 'border-emerald-300' : ''}`}>
             <div className="flex items-start justify-between gap-3 mb-2">

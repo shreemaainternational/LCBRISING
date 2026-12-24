@@ -2,12 +2,15 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { createAdminClient } from '@/lib/supabase/server';
-import { formatINR, formatDate } from '@/lib/utils';
+import { formatINR, formatDate, formatActivityWhen } from '@/lib/utils';
+import { activityCategoryLabel } from '@/lib/activity-categories';
+import { env } from '@/lib/env';
 import {
   ArrowLeft, MapPin, Calendar, Users, Clock, Banknote,
-  HeartPulse, Sparkles, Image as ImageIcon,
+  HeartPulse, Sparkles, Image as ImageIcon, Pencil,
 } from 'lucide-react';
 import { ActivityGallery } from './ActivityGallery';
+import { LionsPortalPanel } from './LionsPortalPanel';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,9 +32,17 @@ export default async function ActivityDetailPage({ params }: { params: Promise<{
 
   return (
     <div className="space-y-6 max-w-6xl">
-      <Link href="/admin/activities" className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-navy-800">
-        <ArrowLeft size={14} /> Back to Activities
-      </Link>
+      <div className="flex items-center justify-between gap-3">
+        <Link href="/admin/activities" className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-navy-800">
+          <ArrowLeft size={14} /> Back to Activities
+        </Link>
+        <Link
+          href={`/admin/activities/${a.id}/edit`}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-800 text-white text-sm font-semibold hover:bg-blue-900"
+        >
+          <Pencil size={14} /> Edit activity
+        </Link>
+      </div>
 
       <div className="bg-white rounded-2xl shadow-sm p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -43,7 +54,7 @@ export default async function ActivityDetailPage({ params }: { params: Promise<{
             )}
             <h1 className="text-3xl font-bold text-navy-800">{a.title}</h1>
             <div className="flex flex-wrap gap-3 text-sm text-gray-600 mt-2">
-              <span className="inline-flex items-center gap-1"><Calendar size={13} /> {formatDate(a.date)}</span>
+              <span className="inline-flex items-center gap-1"><Calendar size={13} /> {a.start_at ? formatActivityWhen(a.start_at, a.end_at, a.date) : formatDate(a.date)}</span>
               {a.location && <span className="inline-flex items-center gap-1"><MapPin size={13} /> {a.location}</span>}
               {a.clubs && <span className="inline-flex items-center gap-1">🏢 {(a.clubs as { name?: string }).name}</span>}
               {a.csr_partners && (
@@ -106,10 +117,27 @@ export default async function ActivityDetailPage({ params }: { params: Promise<{
         <Card>
           <CardContent className="py-10 text-center text-gray-500">
             <Sparkles className="mx-auto mb-2 text-amber-400" size={28} />
-            <div className="text-sm">No media uploaded yet. Edit the activity to add photos.</div>
+            <div className="text-sm">No media uploaded yet.</div>
+            <Link
+              href={`/admin/activities/${a.id}/edit`}
+              className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-800 text-white text-sm font-semibold hover:bg-blue-900"
+            >
+              <Pencil size={14} /> Add photos
+            </Link>
           </CardContent>
         </Card>
       )}
+
+      <LionsPortalPanel
+        activityId={a.id}
+        activityRef={a.id.slice(0, 8).toUpperCase()}
+        title={a.title}
+        date={a.date}
+        cause={activityCategoryLabel(a.category)}
+        beneficiaries={Number(a.beneficiaries ?? 0)}
+        lionHours={Number(a.service_hours ?? 0)}
+        portalUrl={env.LIONS_PORTAL_LOGIN_URL ?? null}
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <Card>
@@ -131,6 +159,7 @@ export default async function ActivityDetailPage({ params }: { params: Promise<{
             <Row label="Status"             value={String(a.status ?? 'completed')} />
             <Row label="Impact Score"       value={a.impact_score == null ? '—' : `${a.impact_score} / 100`} />
             <Row label="Reported to District" value={a.reported_to_district ? 'Yes' : 'No'} />
+            <Row label="Lions Portal" value={String(a.lions_report_id ? `Submitted (${a.lions_report_id})` : (a.lions_status ?? 'not_submitted').replace(/_/g, ' '))} />
             <Row label="GPS"                value={a.gps_lat && a.gps_lng ? `${Number(a.gps_lat).toFixed(4)}, ${Number(a.gps_lng).toFixed(4)}` : '—'} />
             <Row label="Created"            value={new Date(a.created_at).toLocaleString('en-IN')} />
             <Row label="Last Updated"       value={new Date(a.updated_at).toLocaleString('en-IN')} />

@@ -22,7 +22,12 @@ export type BlogPostForm = {
   seo_title: string;
   seo_description: string;
   reading_time?: number;
+  story_id: string | null;
+  campaign_id: string | null;
 };
+
+export type StoryOption = { id: string; title: string };
+export type CampaignOption = { id: string; title: string };
 
 const CATEGORIES = [
   'Humanitarian',
@@ -35,14 +40,21 @@ const CATEGORIES = [
   'Diabetes',
   'Education',
   'Women',
+  'Travel News',
 ];
 
 export function BlogEditor({
   initial,
   aiAvailable,
+  aiUsage,
+  stories = [],
+  campaigns = [],
 }: {
   initial: BlogPostForm;
   aiAvailable: boolean;
+  aiUsage?: { cost_usd: number; calls: number };
+  stories?: StoryOption[];
+  campaigns?: CampaignOption[];
 }) {
   const router = useRouter();
   const [form, setForm] = useState<BlogPostForm>(initial);
@@ -69,6 +81,7 @@ export function BlogEditor({
           body: form.body,
           category: form.category,
           language: form.language,
+          postId: form.id,
           ...extra,
         }),
       });
@@ -278,7 +291,7 @@ export function BlogEditor({
               onChange={(e) => update('is_featured', e.target.checked)}
               className="h-4 w-4"
             />
-            <label htmlFor="featured" className="text-sm">Pin to newsroom hero</label>
+            <label htmlFor="featured" className="text-sm">Pin to blog hero</label>
           </div>
 
           <button
@@ -365,6 +378,41 @@ export function BlogEditor({
           </Field>
         </div>
 
+        <div className="rounded-xl border border-gray-200 p-5 bg-white space-y-3">
+          <h3 className="font-bold text-navy-800 mb-1">Related content</h3>
+          <p className="text-xs text-gray-500">
+            Optional — connects this post to the story/campaign it reports on.
+          </p>
+          <Field label="Related story">
+            <select
+              value={form.story_id ?? ''}
+              onChange={(e) => update('story_id', e.target.value || null)}
+              className="w-full h-10 px-2 rounded-md border border-gray-300 text-sm bg-white"
+            >
+              <option value="">— None —</option>
+              {stories.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Related campaign">
+            <select
+              value={form.campaign_id ?? ''}
+              onChange={(e) => update('campaign_id', e.target.value || null)}
+              className="w-full h-10 px-2 rounded-md border border-gray-300 text-sm bg-white"
+            >
+              <option value="">— None —</option>
+              {campaigns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+
         <div className="rounded-xl border border-gray-200 p-5 bg-white">
           <h3 className="font-bold text-navy-800 mb-3 flex items-center gap-2">
             <Sparkles size={14} className="text-brand-600" /> AI assistance
@@ -419,6 +467,13 @@ export function BlogEditor({
               <Languages size={12} /> Hindi
             </button>
           </div>
+
+          {aiUsage && aiUsage.calls > 0 && (
+            <p className="mt-4 pt-3 border-t border-gray-100 text-xs text-gray-500">
+              AI on this post: <span className="font-semibold text-navy-700">${aiUsage.cost_usd.toFixed(4)}</span>{' '}
+              over {aiUsage.calls} call{aiUsage.calls === 1 ? '' : 's'}
+            </p>
+          )}
         </div>
       </aside>
     </div>

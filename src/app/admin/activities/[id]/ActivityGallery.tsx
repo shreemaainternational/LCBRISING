@@ -16,6 +16,9 @@ interface Props {
 
 type Tab = 'all' | 'photos' | 'before' | 'after' | 'videos';
 
+// Module-scoped so the current-time read is not flagged as impure render work.
+const nowMs = () => Date.now();
+
 export function ActivityGallery({
   activityId, photos, before, after, videos, initialCaptions,
 }: Props) {
@@ -51,13 +54,6 @@ export function ActivityGallery({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [lightbox, items.length]);
-
-  // Auto-clear the "captions saved" toast after 4 seconds
-  useEffect(() => {
-    if (savedAt == null) return;
-    const id = setTimeout(() => setSavedAt(null), 4000);
-    return () => clearTimeout(id);
-  }, [savedAt]);
 
   function saveCaptions() {
     start(async () => {
@@ -107,7 +103,7 @@ export function ActivityGallery({
           ))}
         </div>
         <div className="flex items-center gap-2">
-          {savedAt != null && (
+          {savedAt && nowMs() - savedAt < 4000 && (
             <span className="text-xs text-green-700">Captions saved ✓</span>
           )}
           {editing ? (

@@ -4,11 +4,15 @@
  * duplicating field definitions.
  */
 import type { QuickAddCardProps, QuickField } from './QuickAddCard';
+import { EVENT_CATEGORY_GROUPS } from '@/lib/event-categories';
+import { ACTIVITY_CATEGORY_OPTIONS } from '@/lib/activity-categories';
 
 interface PresetOptions {
   clubs?: { id: string; name: string }[];
   members?: { id: string; name: string; email: string }[];
   districts?: { id: string; code: string; name: string }[];
+  /** Pre-select a club in the members form (e.g. when adding within a club). */
+  clubId?: string;
 }
 
 export function membersPreset(o: PresetOptions = {}): Omit<QuickAddCardProps, 'title'> {
@@ -36,10 +40,10 @@ export function membersPreset(o: PresetOptions = {}): Omit<QuickAddCardProps, 't
         { value: 'lapsed', label: 'Lapsed' },
         { value: 'suspended', label: 'Suspended' },
       ] },
-      { name: 'club_id', label: 'Club', type: 'select',
+      { name: 'club_id', label: 'Club', type: 'select', defaultValue: o.clubId,
         options: (o.clubs ?? []).map((c) => ({ value: c.id, label: c.name })) },
       { name: 'birthday', label: 'Birthday', type: 'date' },
-      { name: 'lions_member_id', label: 'Lions Member ID', type: 'text', hint: 'Optional LCI ID' },
+      { name: 'lions_member_id', label: 'Membership Number', type: 'text', required: true, hint: 'LCI membership number (required)' },
     ],
   };
 }
@@ -51,12 +55,65 @@ export function districtsPreset(): Omit<QuickAddCardProps, 'title'> {
     description: 'Create a new Lions district. You can sync existing districts from the Lions Portal under Sync → Lions instead.',
     responseKey: 'district',
     fields: [
-      { name: 'code', label: 'District Code', type: 'text', required: true, placeholder: 'e.g. 3232 FI' },
+      { name: 'code', label: 'District Code', type: 'text', required: true, placeholder: 'e.g. 3232 F1' },
       { name: 'name', label: 'District Name', type: 'text', required: true },
       { name: 'governor_name', label: 'Governor', type: 'text' },
       { name: 'cabinet_secretary_name', label: 'Cabinet Secretary', type: 'text' },
       { name: 'cabinet_treasurer_name', label: 'Cabinet Treasurer', type: 'text' },
       { name: 'lions_year', label: 'Lions Year', type: 'text', placeholder: '2025-26' },
+    ],
+  };
+}
+
+export function constitutionalAreasPreset(): Omit<QuickAddCardProps, 'title'> {
+  return {
+    endpoint: '/api/constitutional-areas',
+    accent: 'blue',
+    description: 'Create a constitutional area — the top of the Lions federation (e.g. ISAAME). Multiple districts roll up into it.',
+    responseKey: 'constitutional_area',
+    fields: [
+      { name: 'name', label: 'Constitutional Area Name', type: 'text', required: true, placeholder: 'e.g. ISAAME' },
+      { name: 'code', label: 'Code', type: 'text', placeholder: 'e.g. CA-ISAAME' },
+    ],
+  };
+}
+
+export function multipleDistrictsPreset(): Omit<QuickAddCardProps, 'title'> {
+  return {
+    endpoint: '/api/multiple-districts',
+    accent: 'blue',
+    description: 'Create a multiple district — the federation grouping above districts (e.g. MD 323). A Council Chairperson oversees it.',
+    responseKey: 'multiple_district',
+    fields: [
+      { name: 'name', label: 'Multiple District Name', type: 'text', required: true, placeholder: 'e.g. Multiple District 323' },
+      { name: 'code', label: 'Code', type: 'text', placeholder: 'e.g. 323' },
+      { name: 'country', label: 'Country', type: 'text', defaultValue: 'India' },
+      { name: 'council_chairperson_name', label: 'Council Chairperson', type: 'text' },
+    ],
+  };
+}
+
+export function regionsPreset(o: PresetOptions = {}): Omit<QuickAddCardProps, 'title'> {
+  const districtOptions = (o.districts ?? []).map((d) => ({
+    value: d.id,
+    label: `${d.code} — ${d.name}`,
+  }));
+  const placeholder = districtOptions.length === 0
+    ? 'District 3232 F1 (default — will be created)'
+    : '— pick a district —';
+
+  return {
+    endpoint: '/api/regions',
+    accent: 'cyan',
+    description: 'Add a new region under a district. A region groups several zones; a Region Chairperson oversees them.',
+    responseKey: 'region',
+    fields: [
+      { name: 'name', label: 'Region Name', type: 'text', required: true, placeholder: 'e.g. Region V' },
+      { name: 'district_id', label: 'District', type: 'select',
+        placeholder,
+        defaultValue: districtOptions[0]?.value ?? '',
+        options: districtOptions },
+      { name: 'region_chairperson_name', label: 'Region Chairperson', type: 'text' },
     ],
   };
 }
@@ -70,13 +127,13 @@ export function zonesPreset(o: PresetOptions = {}): Omit<QuickAddCardProps, 'tit
   // an admin who's never seeded districts still sees what will happen
   // when they hit Create.
   const placeholder = districtOptions.length === 0
-    ? 'District 3232 FI (default — will be created)'
+    ? 'District 3232 F1 (default — will be created)'
     : '— pick a district —';
 
   return {
     endpoint: '/api/zones',
     accent: 'cyan',
-    description: 'Add a new zone under a district. Leave the District menu on the default to auto-place under "District 3232 FI".',
+    description: 'Add a new zone under a district. Leave the District menu on the default to auto-place under "District 3232 F1".',
     responseKey: 'zone',
     fields: [
       { name: 'name', label: 'Zone Name', type: 'text', required: true, placeholder: 'e.g. Zone B' },
@@ -151,19 +208,19 @@ export function eventsPreset(): Omit<QuickAddCardProps, 'title'> {
     responseKey: 'event',
     // Events table stores a single cover_url. Promote the first uploaded
     // photo to cover, drop the rest (we can wire a media gallery later).
-    beforeSubmit: (p) => {
-      const photos = p.photos as string[] | undefined;
-      if (photos?.length) {
-        const out = { ...p, cover_url: p.cover_url || photos[0] };
-        delete (out as Record<string, unknown>).photos;
-        return out;
-      }
-      const out = { ...p };
-      delete (out as Record<string, unknown>).photos;
-      return out;
-    },
+    // Serializable descriptor — a beforeSubmit function can't be passed
+    // from this server-rendered preset into the QuickAddCard client
+    // component (Next.js throws and the page 500s).
+    promotePhotos: { first: 'cover_url' },
     fields: [
       { name: 'title', label: 'Title', type: 'text', required: true, placeholder: 'Eye Camp, Installation Night…' },
+      { name: 'category', label: 'Category', type: 'select',
+        hint: 'Drives the Meeting / Leadership Programme filters on the website.',
+        options: [
+          ...EVENT_CATEGORY_GROUPS.flatMap((g) =>
+            g.items.map((i) => ({ value: i.slug, label: `${g.title} · ${i.label}` })),
+          ),
+        ] },
       { name: 'date', label: 'Starts At', type: 'datetime-local', required: true },
       { name: 'end_date', label: 'Ends At', type: 'datetime-local' },
       { name: 'location', label: 'Location', type: 'text', placeholder: 'Venue or address' },
@@ -187,21 +244,11 @@ export function activitiesPreset(): Omit<QuickAddCardProps, 'title'> {
     fields: [
       { name: 'title', label: 'Project Title', type: 'text', required: true, placeholder: 'Eye Camp at SSG Hospital' },
       { name: 'date', label: 'Date', type: 'date', required: true, defaultValue: new Date().toISOString().slice(0, 10) },
-      { name: 'category', label: 'Service Category', type: 'select', defaultValue: 'healthcare', options: [
-        { value: 'vision', label: 'Vision' },
-        { value: 'hunger', label: 'Hunger Relief' },
-        { value: 'environment', label: 'Environment' },
-        { value: 'diabetes', label: 'Diabetes Awareness' },
-        { value: 'childhood_cancer', label: 'Childhood Cancer' },
-        { value: 'humanitarian', label: 'Humanitarian' },
-        { value: 'youth', label: 'Youth Development' },
-        { value: 'education', label: 'Education' },
-        { value: 'healthcare', label: 'Healthcare' },
-        { value: 'women', label: 'Women Empowerment' },
-        { value: 'senior', label: 'Senior Citizens' },
-        { value: 'other', label: 'Other' },
-      ] },
+      { name: 'category', label: 'Service Category', type: 'select', defaultValue: 'healthcare',
+        hint: 'Meetings / Leadership Programme categories drive their dedicated pages and tab filters.',
+        options: ACTIVITY_CATEGORY_OPTIONS },
       { name: 'beneficiaries', label: 'Beneficiaries', type: 'number', min: 0, defaultValue: 0, cast: 'int' },
+      { name: 'lion_members_count', label: 'Presence of Lion Member', type: 'number', min: 0, defaultValue: 0, cast: 'int', hint: 'How many Lion members attended this project' },
       { name: 'service_hours', label: 'Service Hours', type: 'number', min: 0, defaultValue: 0, cast: 'number', step: 0.5 },
       { name: 'amount_raised', label: 'Funds Raised (₹)', type: 'number', min: 0, defaultValue: 0, cast: 'number' },
       { name: 'location', label: 'Location', type: 'text', placeholder: 'Venue or city' },
@@ -219,16 +266,9 @@ export function socialPreset(): Omit<QuickAddCardProps, 'title'> {
     accent: 'rose',
     description: 'Queue a post for one platform without going through the Creative Builder.',
     responseKey: 'post',
-    beforeSubmit: (p) => {
-      const photos = p.photos as string[] | undefined;
-      const out = { ...p } as Record<string, unknown>;
-      if (photos?.length) {
-        out.image_url = (out.image_url as string) || photos[0];
-        out.image_urls = photos;
-      }
-      delete out.photos;
-      return out;
-    },
+    // Serializable photo promotion (see QuickAddCard.promotePhotos):
+    // first photo → image_url (if unset), full set → image_urls.
+    promotePhotos: { first: 'image_url', all: 'image_urls' },
     fields: [
       { name: 'platform', label: 'Platform', type: 'select', required: true, options: [
         { value: 'facebook', label: 'Facebook' },
@@ -237,7 +277,7 @@ export function socialPreset(): Omit<QuickAddCardProps, 'title'> {
       ] },
       { name: 'caption', label: 'Caption', type: 'textarea', required: true, placeholder: 'Write or paste the post copy…' },
       { name: 'image_url', label: 'Image URL', type: 'url', hint: 'Optional cover image (or upload below)' },
-      { name: 'scheduled_at', label: 'Schedule (optional)', type: 'datetime-local', hint: 'Leave blank to publish immediately' },
+      { name: 'scheduled_at', label: 'Schedule (optional)', type: 'datetime-local', cast: 'datetime', hint: 'Leave blank to publish immediately' },
       { name: 'photos', label: 'Upload media', type: 'photos',
         folder: 'social', minPhotos: 1, maxPhotos: 10,
         hint: 'Upload cover image or carousel photos.' },
@@ -251,13 +291,9 @@ export function beneficiariesPreset(): Omit<QuickAddCardProps, 'title'> {
     accent: 'emerald',
     description: 'Quickly create a beneficiary record. Add demographics + service history from the profile page.',
     responseKey: 'beneficiary',
-    beforeSubmit: (p) => {
-      const photos = p.photos as string[] | undefined;
-      const out = { ...p } as Record<string, unknown>;
-      if (photos?.length) out.photo_url = photos[0];
-      delete out.photos;
-      return out;
-    },
+    // Serializable photo promotion (see QuickAddCard.promotePhotos):
+    // first uploaded photo → photo_url.
+    promotePhotos: { first: 'photo_url' },
     fields: [
       { name: 'full_name', label: 'Full Name', type: 'text', required: true },
       { name: 'phone', label: 'Phone', type: 'tel' },

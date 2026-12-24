@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { BookOpen, ExternalLink, Search } from 'lucide-react';
+import { ExternalLink, Search } from 'lucide-react';
+import { DetailModal, type DetailItem } from '@/components/site/DetailModal';
 
 export type BlogStory = {
   id: string;
@@ -14,6 +15,24 @@ export type BlogStory = {
   source: string;
 };
 
+function toDetail(s: BlogStory): DetailItem {
+  const isLocal = s.url.startsWith('/');
+  return {
+    id: s.id,
+    title: s.title,
+    kicker: `${s.category} · ${s.source}`,
+    dateLabel: s.date,
+    photos: [s.image],
+    body: s.excerpt,
+    ctas: [
+      isLocal
+        ? { href: s.url, label: 'Read full article', variant: 'navy' }
+        : { href: s.url, label: `Read on ${s.source}`, external: true, variant: 'navy' },
+    ],
+    sharePath: isLocal ? s.url : '/blog',
+  };
+}
+
 const CATEGORY_STYLES: Record<string, string> = {
   Humanitarian: 'bg-orange-100 text-orange-700',
   Vision: 'bg-blue-100 text-blue-700',
@@ -23,11 +42,15 @@ const CATEGORY_STYLES: Record<string, string> = {
   Youth: 'bg-purple-100 text-purple-700',
   'Childhood Cancer': 'bg-pink-100 text-pink-700',
   Diabetes: 'bg-cyan-100 text-cyan-700',
+  Education: 'bg-indigo-100 text-indigo-700',
+  Women: 'bg-rose-100 text-rose-700',
+  'Travel News': 'bg-sky-100 text-sky-700',
 };
 
 export function BlogExplorer({ stories }: { stories: BlogStory[] }) {
   const [query, setQuery] = useState('');
   const [cause, setCause] = useState('all');
+  const [open, setOpen] = useState<DetailItem | null>(null);
 
   const causes = useMemo(
     () => Array.from(new Set(stories.map((s) => s.category))).sort(),
@@ -77,15 +100,6 @@ export function BlogExplorer({ stories }: { stories: BlogStory[] }) {
               </option>
             ))}
           </select>
-          <a
-            href="https://www.lionsclubs.org/en/blog"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-navy inline-flex items-center gap-2 h-11 px-5 rounded-md text-sm"
-          >
-            <ExternalLink size={15} aria-hidden />
-            Lions International Blog
-          </a>
         </div>
       </div>
 
@@ -99,9 +113,11 @@ export function BlogExplorer({ stories }: { stories: BlogStory[] }) {
           ) : (
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-7">
               {filtered.map((s) => (
-                <article
+                <button
                   key={s.id}
-                  className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col"
+                  type="button"
+                  onClick={() => setOpen(toDetail(s))}
+                  className="text-left bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col group hover:shadow-md transition-shadow"
                 >
                   <div className="relative">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -110,10 +126,6 @@ export function BlogExplorer({ stories }: { stories: BlogStory[] }) {
                       alt={s.title}
                       className="h-48 w-full object-cover"
                     />
-                    <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 bg-navy-900 text-white text-xs font-semibold px-3 py-1 rounded-full">
-                      <BookOpen size={12} aria-hidden />
-                      {s.source}
-                    </span>
                   </div>
                   <div className="p-6 flex flex-col flex-1">
                     <div className="flex items-center justify-between mb-3">
@@ -126,28 +138,25 @@ export function BlogExplorer({ stories }: { stories: BlogStory[] }) {
                       </span>
                       <span className="text-xs text-gray-500">{s.date}</span>
                     </div>
-                    <h3 className="font-bold text-lg text-navy-800 mb-2">
+                    <h3 className="font-bold text-lg text-navy-800 mb-2 group-hover:text-brand-600 transition-colors">
                       {s.title}
                     </h3>
                     <p className="text-sm text-gray-600 line-clamp-3 mb-5">
                       {s.excerpt}
                     </p>
-                    <a
-                      href={s.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-auto inline-flex items-center gap-1.5 text-sm font-semibold text-navy-800 hover:text-brand-600"
-                    >
-                      Read on LionsClubs.org
+                    <span className="mt-auto inline-flex items-center gap-1.5 text-sm font-semibold text-navy-800 group-hover:text-brand-600">
+                      View details
                       <ExternalLink size={14} aria-hidden />
-                    </a>
+                    </span>
                   </div>
-                </article>
+                </button>
               ))}
             </div>
           )}
         </div>
       </section>
+
+      <DetailModal item={open} onClose={() => setOpen(null)} />
     </>
   );
 }

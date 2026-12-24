@@ -4,10 +4,12 @@
  * /api/integrations/status endpoint.
  */
 import { integrations, env } from '@/lib/env';
-import { isLionsApiConfigured } from '@/lib/oidc/lions';
-import { isOidcConfigured as isOidcConfiguredAtAll } from '@/lib/oidc';
+import { isLionsApiConfigured, isLionsApiSandboxActive } from '@/lib/oidc/lions';
+import { isOidcConfigured as isOidcConfiguredAtAll, isOidcSandboxActive } from '@/lib/oidc';
 import { isCronAuthConfigured } from '@/lib/cron-auth';
 import { isPushAutoConfigured } from '@/lib/push-config';
+import { isOpenAiAutoConfigured } from '@/lib/ai/openai-config';
+import { isCanvaConnected, isCanvaOAuthConnected } from '@/lib/canva/config';
 
 export type IntegrationCategory =
   | 'identity'
@@ -18,6 +20,16 @@ export type IntegrationCategory =
   | 'social'
   | 'media'
   | 'platform';
+
+/**
+ * Tri-state readiness:
+ *  - 'live'     — configured with real external credentials.
+ *  - 'degraded' — switched on but running in a non-production mode (sandbox
+ *                 synthetic data, or a self-provisioned secret). Works, but
+ *                 still "pending" real activation.
+ *  - 'off'      — not configured (the platform degrades gracefully).
+ */
+export type IntegrationStatus = 'live' | 'degraded' | 'off';
 
 export interface IntegrationEnvVar {
   name: string;
@@ -34,6 +46,10 @@ export interface IntegrationDescriptor {
   category: IntegrationCategory;
   description: string;
   configured: boolean;
+  /** Tri-state readiness (configured === status !== 'off'). */
+  status: IntegrationStatus;
+  /** Short note shown for 'degraded' services, e.g. "Sandbox — synthetic data". */
+  modeLabel?: string;
   envVars: IntegrationEnvVar[];
   docsHref?: string;
   adminHref?: string;
@@ -45,7 +61,54 @@ function v(name: string, required = true, opts: Omit<IntegrationEnvVar, 'name' |
   return { name, required, ...opts };
 }
 
+/**
+ * Per-integration degraded-mode detection. Returns a label when a service is
+ * "on" but not running on real production credentials, otherwise undefined.
+ * Keyed by descriptor.key; integrations not listed are simple live/off.
+ */
+function degradedModeLabel(key: string): string | undefined {
+  switch (key) {
+    case 'lions_oidc':
+      return isOidcSandboxActive() ? 'Sandbox — synthetic Lions sign-in' : undefined;
+    case 'lions_rest':
+      return isLionsApiSandboxActive() ? 'Sandbox — synthetic districts / clubs / members' : undefined;
+    case 'web_push':
+      // Env keypair = real/pinned; DB auto-generated keypair = degraded.
+      return !integrations.webPush && isPushAutoConfigured()
+        ? 'Auto-generated keypair (stored in DB — set VAPID_* to pin)'
+        : undefined;
+    case 'vercel_cron':
+      // Env secret = real/pinned; DB auto-provisioned secret = degraded.
+      return !env.CRON_SECRET && isCronAuthConfigured()
+        ? 'Auto-provisioned secret (set CRON_SECRET for Vercel)'
+        : undefined;
+    case 'canva':
+      // OAuth connect = durable (auto-refreshes). A pinned static
+      // CANVA_API_KEY works but can't self-refresh once it expires.
+      return env.CANVA_API_KEY && !isCanvaOAuthConnected()
+        ? 'Static token (CANVA_API_KEY) — connect an account for auto-refresh'
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
 export function getIntegrationRegistry(): IntegrationDescriptor[] {
+  return baseRegistry().map((d) => {
+    const modeLabel = d.configured ? degradedModeLabel(d.key) : undefined;
+    const status: IntegrationStatus = !d.configured ? 'off' : modeLabel ? 'degraded' : 'live';
+    return { ...d, status, modeLabel };
+  });
+}
+
+type BaseDescriptor = Omit<IntegrationDescriptor, 'status' | 'modeLabel'>;
+
+function baseRegistry(): BaseDescriptor[] {
+  // Ayrshare is a single-key gateway: when it is connected, the public
+  // social networks post through it instead of per-platform tokens, so
+  // Facebook / Instagram / LinkedIn count as live even without Meta /
+  // LinkedIn credentials of their own.
+  const viaAyrshare = integrations.ayrshare;
   return [
     // ---------------- IDENTITY ----------------
     {
@@ -210,57 +273,76 @@ export function getIntegrationRegistry(): IntegrationDescriptor[] {
       key: 'openai',
       name: 'OpenAI (Chat + Vision)',
       category: 'ai',
-      description: 'AI narrative writer (EN+GU+bilingual), club insights, UPI proof OCR, expense bill OCR.',
-      configured: integrations.openai,
+      description: 'AI narrative writer (EN+GU+bilingual), AI greeting generator, creative builder, club insights, member dedupe, UPI proof OCR, expense bill OCR. Configure in-app at /admin/integrations/openai or via env.',
+      configured: integrations.openai || isOpenAiAutoConfigured(),
       envVars: [
-        v('OPENAI_API_KEY', true),
+        v('OPENAI_API_KEY', false, { hint: 'Optional — env value overrides the DB-stored key' }),
         v('OPENAI_MODEL', false, { hint: 'Defaults to gpt-4o-mini' }),
       ],
-      whenMissing: 'AI narrative, club insights, UPI proof OCR, and bill OCR all return 503.',
-      adminHref: '/admin/reports/new',
+      whenMissing: 'AI features fall back to hand-written templates (still usable). Paste a key for AI generation.',
+      adminHref: '/admin/integrations/openai',
     },
 
     // ---------------- SOCIAL ----------------
     {
+      key: 'ayrshare',
+      name: 'Ayrshare (Social gateway)',
+      category: 'social',
+      description: 'Single-key gateway that posts to every connected network (Facebook, Instagram, LinkedIn, X, TikTok…). When set, it powers the Social cards below — no per-platform Meta / LinkedIn tokens needed. Connect accounts once at ayrshare.com.',
+      configured: integrations.ayrshare,
+      envVars: [
+        v('AYRSHARE_API_KEY', true, { hint: 'From the Ayrshare dashboard → API Key' }),
+        v('AYRSHARE_PROFILE_KEY', false, { hint: 'Business plan only — for multi-profile posting' }),
+      ],
+      whenMissing: 'Social posting falls back to per-platform Meta / LinkedIn credentials (if set).',
+      adminHref: '/admin/social',
+    },
+    {
       key: 'facebook',
       name: 'Meta — Facebook Pages',
       category: 'social',
-      description: 'Auto-post to the club Facebook Page with images & captions.',
-      configured: integrations.facebook,
+      description: viaAyrshare
+        ? 'Auto-post to the club Facebook Page (via Ayrshare) with images & captions.'
+        : 'Auto-post to the club Facebook Page with images & captions.',
+      configured: integrations.facebook || viaAyrshare,
       envVars: [
         v('META_APP_ID', false),
         v('META_APP_SECRET', false),
         v('META_ACCESS_TOKEN', true),
         v('FACEBOOK_PAGE_ID', true),
       ],
-      whenMissing: 'Facebook posting from /admin/social is disabled.',
+      whenMissing: 'Facebook posting from /admin/social is disabled. Connect Facebook in Ayrshare, or set the Meta vars below.',
       adminHref: '/admin/social',
     },
     {
       key: 'instagram',
       name: 'Meta — Instagram Business',
       category: 'social',
-      description: 'Auto-post to the club Instagram Business account.',
-      configured: integrations.instagram,
+      description: viaAyrshare
+        ? 'Auto-post to the club Instagram Business account (via Ayrshare).'
+        : 'Auto-post to the club Instagram Business account.',
+      configured: integrations.instagram || viaAyrshare,
       envVars: [
         v('META_ACCESS_TOKEN', true),
         v('INSTAGRAM_BUSINESS_ID', true),
       ],
-      whenMissing: 'Instagram posting from /admin/social is disabled.',
+      whenMissing: 'Instagram posting from /admin/social is disabled. Connect Instagram in Ayrshare, or set the Meta vars below.',
       adminHref: '/admin/social',
     },
     {
       key: 'linkedin',
       name: 'LinkedIn Organization',
       category: 'social',
-      description: 'Auto-post to the club LinkedIn organization page.',
-      configured: integrations.linkedin,
+      description: viaAyrshare
+        ? 'Auto-post to the club LinkedIn organization page (via Ayrshare).'
+        : 'Auto-post to the club LinkedIn organization page.',
+      configured: integrations.linkedin || viaAyrshare,
       envVars: [
         v('LINKEDIN_CLIENT_ID', false),
         v('LINKEDIN_ACCESS_TOKEN', true),
         v('LINKEDIN_ORGANIZATION_URN', true, { hint: 'urn:li:organization:1234567' }),
       ],
-      whenMissing: 'LinkedIn posting from /admin/social is disabled.',
+      whenMissing: 'LinkedIn posting from /admin/social is disabled. Connect LinkedIn in Ayrshare, or set the LinkedIn vars below.',
       adminHref: '/admin/social',
     },
 
@@ -270,7 +352,10 @@ export function getIntegrationRegistry(): IntegrationDescriptor[] {
       name: 'Canva',
       category: 'media',
       description: 'Canva Connect API for branded creatives / event posters.',
-      configured: integrations.canva,
+      // Live when a usable token exists: the OAuth connect flow (DB) or a
+      // pinned env token. Note: client id/secret alone is NOT enough — a
+      // token still has to be minted via the connect flow.
+      configured: isCanvaConnected(),
       envVars: [
         v('CANVA_CLIENT_ID', false),
         v('CANVA_CLIENT_SECRET', false),
@@ -278,7 +363,7 @@ export function getIntegrationRegistry(): IntegrationDescriptor[] {
         v('CANVA_REDIRECT_URI', false),
       ],
       whenMissing: 'Canva-powered creative actions on /admin/creative degrade.',
-      adminHref: '/admin/creative',
+      adminHref: '/admin/integrations/canva',
     },
     {
       key: 'cloudinary',
@@ -327,6 +412,10 @@ export function summarizeIntegrations() {
     total: all.length,
     configured: all.filter((i) => i.configured).length,
     missing: all.filter((i) => !i.configured).length,
+    // Tri-state breakdown.
+    live: all.filter((i) => i.status === 'live').length,
+    degraded: all.filter((i) => i.status === 'degraded').length,
+    off: all.filter((i) => i.status === 'off').length,
     byCategory: all.reduce<Record<string, number>>((acc, i) => {
       acc[i.category] = (acc[i.category] ?? 0) + 1;
       return acc;

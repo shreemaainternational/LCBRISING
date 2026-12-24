@@ -6,7 +6,9 @@ export function SubscribeButtons({ year }: { year: string }) {
   const [host, setHost] = useState('');
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => { queueMicrotask(() => setHost(window.location.host)); }, []);
+  // window.location is only available client-side, so resolve the host from an effect.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setHost(window.location.host); }, []);
 
   const httpsUrl = host ? `https://${host}/api/zone/lions-year.ics?year=${year}` : '';
   const webcalUrl = host ? `webcal://${host}/api/zone/lions-year.ics?year=${year}` : '';

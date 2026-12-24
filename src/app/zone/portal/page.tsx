@@ -29,10 +29,10 @@ export default async function ZoneLionsPortalPage() {
               <ExternalLink size={13} /> Sign in with Lions International
             </a>
           ) : (
-            <a href="/admin/integrations/oidc"
+            <Link href="/admin/integrations/oidc"
               className="mt-3 inline-flex items-center gap-2 px-3 py-2 rounded-md text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-white">
               ⚙ Set up OIDC SSO
-            </a>
+            </Link>
           )}
         </Card>
         <Card title="REST Sync (MyLCI shape)" icon={Globe} configured={apiConfigured}>

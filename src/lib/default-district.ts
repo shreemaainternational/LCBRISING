@@ -1,12 +1,16 @@
 /**
- * Self-bootstrap District 3232 FI when no districts exist yet.
+ * Self-bootstrap District 3232 F1 when no districts exist yet.
  * Used by /api/zones and /api/crm/clubs POST so Quick Add stays
  * one-click on a fresh install where migration 0038 hasn't run.
  */
 import { createClient, createAdminClient } from '@/lib/supabase/server';
+import {
+  supabaseMismatchDiagnostic,
+  supabaseSchemaDiagnostic,
+} from '@/lib/supabase/errors';
 
-const DEFAULT_CODE = '3232 FI';
-const DEFAULT_NAME = 'District 3232 FI';
+const DEFAULT_CODE = '3232 F1';
+const DEFAULT_NAME = 'District 3232 F1';
 
 function currentLionsYear(): string {
   const now = new Date();
@@ -102,39 +106,34 @@ export async function resolveDefaultDistrictCode(districtId: string | null | und
 export function explainBootstrapFailure(result: BootstrapResult): string {
   const joined = result.errors.join(' | ');
 
-  // "Invalid schema: public" + "Invalid API key" together is the classic
-  // signature of a Supabase URL ↔ key mismatch: the project URL points
-  // to project A, but one or more of the anon/service-role keys belong
-  // to a different project (or the project is paused/deleted). Catch
-  // this first because the symptom looks like several different errors.
-  const schemaProblem = /invalid schema|schema "public"|relation .* schema/i.test(joined);
-  const keyProblem = /invalid api key|invalid jwt|jwsverification|jwt expired/i.test(joined);
-  if (schemaProblem || keyProblem) {
-    return [
-      'Supabase project is unreachable or the keys are mismatched.',
-      'Check that NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY,',
-      'and SUPABASE_SERVICE_ROLE_KEY all belong to the same active project',
-      '— Settings → API in the Supabase dashboard. If the project was paused,',
-      'restore it. Run /admin/integrations to see live status per key.',
-      'Detail: ' + joined,
-    ].join(' ');
-  }
-
-  // Migration 0049 not yet applied — RPC missing.
+  // Most common modern failure: migration 0049 not yet applied + caller
+  // is not an admin + no service role.
   if (/does not exist|undefined function|404|relation.*does not exist|search_path/i.test(joined)) {
     return 'Default district auto-create requires migration 0049_ensure_default_district.sql — apply it in your Supabase project (SQL editor → run the file). Detail: ' + joined;
   }
+
+  // "Invalid schema: public" combined with "Invalid API key" means the
+  // SSR client and admin client are talking to DIFFERENT Supabase
+  // projects. Most often: Vercel env vars are stale and point at an
+  // older / different project than the one you applied migrations to.
+  if (/invalid schema/i.test(joined) && /invalid api key/i.test(joined)) {
+    return supabaseMismatchDiagnostic(joined);
+  }
+  if (/invalid schema/i.test(joined)) {
+    return supabaseSchemaDiagnostic(joined);
+  }
+
   if (/row.level security|new row violates|permission denied/i.test(joined)) {
     return process.env.SUPABASE_SERVICE_ROLE_KEY
       ? 'Default district auto-create blocked by RLS even with the service role key. Verify migration 0037_federation_rls.sql ran. Detail: ' + joined
       : 'Default district auto-create blocked by RLS. Apply migration 0049_ensure_default_district.sql for a one-shot fix, or set SUPABASE_SERVICE_ROLE_KEY. Detail: ' + joined;
   }
-  // Network / DNS — project URL doesn't resolve.
-  if (/fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|getaddrinfo/i.test(joined)) {
-    return 'Cannot reach the Supabase project — NEXT_PUBLIC_SUPABASE_URL does not resolve, the project is paused, or the network is blocked. Detail: ' + joined;
+  if (/invalid api key|jwt/i.test(joined)) {
+    return supabaseMismatchDiagnostic(joined);
   }
   if (joined.includes('SUPABASE_SERVICE_ROLE_KEY is not configured')) {
     return 'Default district auto-create needs either migration 0049_ensure_default_district.sql applied, or a real Supabase Auth session signed in as an admin member, or SUPABASE_SERVICE_ROLE_KEY in your environment. Detail: ' + joined;
   }
   return joined || 'Default district auto-create failed for an unknown reason.';
 }
+
