@@ -43,7 +43,8 @@ export function buildUpiString(input: UpiLinkInput = {}): string {
   if (input.merchantCode ?? cfg.merchantCode) {
     params.set('mc', input.merchantCode ?? cfg.merchantCode);
   }
-  return `upi://pay?${params.toString()}`;
+  // Some UPI apps show "+" literally and reject an encoded "@".
+  return `upi://pay?${params.toString().replace(/\+/g, '%20').replace(/%40/g, '@')}`;
 }
 
 export function buildPhonePeIntent(input: UpiLinkInput = {}): string {

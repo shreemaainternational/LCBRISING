@@ -16,7 +16,7 @@
 **Identity confirmed:** this platform is for the **Lions Club of Baroda Rising Star**
 (District 3232-F1, Vadodara). "Shree Maa International" is the operating/GitHub
 organisation; the product itself is the Lions Club NGO platform. The branding, the
-80G/NGO framing, the receipts, the UPI account (`9712299333@ybl`), and the
+80G/NGO framing, the receipts, the UPI account, and the
 privacy/terms pages are all for the correct entity — so there is **no identity or
 legal-entity mismatch**. (Verified: "Lions"/"Baroda" appears 934 times across the code.)
 

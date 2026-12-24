@@ -127,6 +127,17 @@ export function normalizeSupabaseUrl(raw: string): string {
   }
 }
 
+// The account donations and invoices are paid into. Not a secret. UPI_VPA in
+// the host's variables overrides it.
+const CLUB_UPI_VPA = 'shreemaainternational-1@okicici';
+// The earlier default, which the club reported as wrong. Never used, even if
+// it was copied into the host's variables from .env.example.
+const RETIRED_UPI_VPA = '9712299333@ybl';
+const upiVpa = z.string().optional().transform((v) => {
+  const id = v?.trim();
+  return id && id.toLowerCase() !== RETIRED_UPI_VPA ? id : CLUB_UPI_VPA;
+});
+
 const schema = z.object({
   NEXT_PUBLIC_SITE_URL: z
     .string()
@@ -226,9 +237,7 @@ const schema = z.object({
   NEXT_PUBLIC_BRAND_LOGO_URL: z.string().optional(),
 
   // --- UPI / PhonePe payment collection ---
-  // VPAs are not secrets — defaulting here so the payment module works
-  // out of the box. Override via env to change the merchant account.
-  UPI_VPA: z.string().default('9712299333@ybl'),
+  UPI_VPA: upiVpa,
   UPI_PAYEE_NAME: z.string().default('Lions Club of Baroda Rising Star'),
   UPI_MERCHANT_CODE: z.string().optional(),
   PHONEPE_MERCHANT_ID: z.string().optional(),
@@ -236,7 +245,7 @@ const schema = z.object({
   PHONEPE_SALT_INDEX: z.string().optional(),
   PHONEPE_WEBHOOK_USERNAME: z.string().optional(),
   PHONEPE_WEBHOOK_PASSWORD: z.string().optional(),
-  NEXT_PUBLIC_UPI_VPA: z.string().default('9712299333@ybl'),
+  NEXT_PUBLIC_UPI_VPA: upiVpa,
   NEXT_PUBLIC_UPI_PAYEE_NAME: z.string().default('Lions Club of Baroda Rising Star'),
   NEXT_PUBLIC_STATIC_QR_URL: z.string().url().optional(),
 

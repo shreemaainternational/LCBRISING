@@ -207,7 +207,7 @@ function baseRegistry(): BaseDescriptor[] {
       description: 'PhonePe / GPay / Paytm intent URLs + dynamic UPI QR codes for /pay/[id].',
       configured: !!env.UPI_VPA,
       envVars: [
-        v('UPI_VPA', true, { hint: 'Payee VPA, e.g. lcbarodarisingstar@hdfcbank' }),
+        v('UPI_VPA', true, { hint: 'Payee VPA, e.g. name@bank' }),
         v('UPI_PAYEE_NAME', false),
         v('UPI_MERCHANT_CODE', false, { hint: 'MCC code (optional)' }),
       ],

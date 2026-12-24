@@ -31,7 +31,7 @@
 
 ## Sensitive data exposure
 
-- VPAs (e.g. `9712299333@ybl`) are not secrets; they are printed on
+- VPAs (e.g. `name@bank`) are not secrets; they are printed on
   QR codes and shareable invoice cards by design.
 - Phone numbers are stored as supplied. The OTP table stores only a
   last-10-digit normalised key and a sha256 hash of the code, never
