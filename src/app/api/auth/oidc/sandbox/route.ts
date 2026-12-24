@@ -12,6 +12,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { loadOidcSettings } from '@/lib/oidc/runtime-config';
 import { isOidcSandboxActive } from '@/lib/oidc';
+import { isLionsSandboxAllowed } from '@/lib/env';
 import { writeAudit } from '@/lib/audit';
 
 export const runtime = 'nodejs';
@@ -40,6 +41,19 @@ function pickProfile(req: NextRequest): SandboxIdentity {
 }
 
 export async function GET(req: NextRequest) {
+  // This route mints a real, privileged session for a synthetic identity
+  // — a testing tool only. It's allowed off live production (local dev +
+  // Vercel preview/branch deploys) and, on the live production domain,
+  // only when LIONS_SANDBOX_ALLOW_PRODUCTION="true" is explicitly set.
+  // The admin-only sandbox_mode DB toggle below is the second gate, so a
+  // stray toggle alone can never expose admin access on the live site.
+  if (!isLionsSandboxAllowed()) {
+    return NextResponse.json({
+      error: 'sandbox_disabled_in_production',
+      message: 'The Lions sandbox sign-in is blocked on the live production domain. It works on preview/branch deploys, or set LIONS_SANDBOX_ALLOW_PRODUCTION="true" to enable it here.',
+    }, { status: 404 });
+  }
+
   await loadOidcSettings(true);
   if (!isOidcSandboxActive()) {
     return NextResponse.json({ error: 'sandbox_disabled', message: 'Enable sandbox mode at /admin/integrations/oidc first.' }, { status: 503 });
@@ -121,11 +135,11 @@ export async function GET(req: NextRequest) {
     } catch (e) { console.error('magic link mint failed:', e); }
   }
 
-  // 4. Fallback: drop a cookie so /admin/getCurrentMember resolves
-  //    the sandbox identity (uses the same shape as the dev-bypass
-  //    cookie). The user can complete sign-in by setting a password
-  //    later from /admin/profile.
-  const res = NextResponse.redirect(new URL(returnTo, req.url));
-  res.cookies.set('lcbr_crm', '1', { path: '/', maxAge: 60 * 60 * 24, sameSite: 'lax' });
-  return res;
+  // 4. If we reach here the magic link could not be minted (no service
+  //    role / generateLink unavailable). Fail explicitly rather than
+  //    granting access — the old cookie shortcut has been removed.
+  return NextResponse.json(
+    { error: 'sandbox_signin_failed', message: 'Could not mint a sandbox session. Ensure the service role key is set.' },
+    { status: 500 },
+  );
 }

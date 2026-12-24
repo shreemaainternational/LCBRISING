@@ -5,6 +5,7 @@ import {
   Plus, X, Loader2, CheckCircle2, AlertCircle, Sparkles,
 } from 'lucide-react';
 import { PhotoMultiUpload } from './PhotoMultiUpload';
+import { createClient } from '@/lib/supabase/client';
 
 export type FieldType =
   | 'text' | 'email' | 'tel' | 'url' | 'number' | 'date' | 'datetime-local'
@@ -24,8 +25,10 @@ export interface QuickField {
   step?: number;
   /** Layout — half-width column on md+ when set. */
   half?: boolean;
-  /** Transform value before submitting (e.g. parseFloat). */
-  cast?: 'number' | 'int' | 'boolean';
+  /** Transform value before submitting (e.g. parseFloat). 'datetime' reads a
+   *  `datetime-local` value as browser-local wall-clock time and emits an ISO
+   *  8601 string, so the API receives the instant the admin actually picked. */
+  cast?: 'number' | 'int' | 'boolean' | 'datetime';
   /** photos field: storage folder + recommended minimum count. */
   folder?: string;
   minPhotos?: number;
@@ -45,8 +48,23 @@ export interface QuickAddCardProps {
   accent?: 'amber' | 'blue' | 'emerald' | 'purple' | 'rose' | 'cyan' | 'navy';
   /** If set, redirect to this URL on success (use {id} for the new row id). */
   redirectTo?: string;
-  /** Optional transform applied to the payload right before POST. */
+  /** Optional transform applied to the payload right before POST.
+   *  NOTE: a function CANNOT be passed from a Server Component to this
+   *  Client Component — Next.js throws "Functions cannot be passed
+   *  directly to Client Components". Server-rendered callers (the quick-add
+   *  presets) must use the serializable `promotePhotos` descriptor instead. */
   beforeSubmit?: (payload: Record<string, unknown>) => Record<string, unknown>;
+  /** Serializable replacement for a photo-promoting beforeSubmit: lift the
+   *  uploaded photos into scalar/array fields, then drop the raw photos
+   *  array. Safe to pass across the Server→Client boundary. */
+  promotePhotos?: {
+    /** Photos field name to read from (default "photos"). */
+    from?: string;
+    /** Field that receives photos[0] — only when it is not already set. */
+    first?: string;
+    /** Field that receives the full photos array. */
+    all?: string;
+  };
   /** Optional API path used for the response key (defaults to the entity title lowercased). */
   responseKey?: string;
 }
@@ -63,7 +81,7 @@ const ACCENT: Record<NonNullable<QuickAddCardProps['accent']>, string> = {
 
 export function QuickAddCard({
   title, endpoint, fields, description, accent = 'amber',
-  redirectTo, beforeSubmit, responseKey,
+  redirectTo, beforeSubmit, promotePhotos, responseKey,
 }: QuickAddCardProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -128,14 +146,48 @@ export function QuickAddCard({
       if (f.cast === 'number')       payload[f.name] = Number(raw);
       else if (f.cast === 'int')     payload[f.name] = parseInt(String(raw), 10);
       else if (f.cast === 'boolean') payload[f.name] = !!raw;
+      else if (f.cast === 'datetime') {
+        // Browser-local wall-clock ("YYYY-MM-DDTHH:mm") → ISO 8601 with the
+        // user's timezone applied. Leave unparseable input untouched.
+        const d = new Date(String(raw));
+        payload[f.name] = Number.isNaN(d.getTime()) ? raw : d.toISOString();
+      }
       else                           payload[f.name] = raw;
+    }
+    // Serializable photo promotion (server-rendered presets use this
+    // instead of a beforeSubmit function, which can't cross the RSC
+    // boundary): lift the first / all uploaded photos into named fields,
+    // then drop the raw photos array.
+    if (promotePhotos) {
+      const src = promotePhotos.from ?? 'photos';
+      const photos = payload[src];
+      if (Array.isArray(photos) && photos.length) {
+        if (
+          promotePhotos.first &&
+          (payload[promotePhotos.first] == null || payload[promotePhotos.first] === '')
+        ) {
+          payload[promotePhotos.first] = photos[0];
+        }
+        if (promotePhotos.all) payload[promotePhotos.all] = photos;
+      }
+      delete payload[src];
     }
     const body = beforeSubmit ? beforeSubmit(payload) : payload;
 
     start(async () => {
+      // Forward the browser session's access token as a Bearer header so
+      // the API authenticates even if the SSR cookie is stale/oversized —
+      // the server falls back to this token (see getCurrentMember()).
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      try {
+        const { data: { session } } = await createClient().auth.getSession();
+        if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+      } catch {
+        // No browser session available — fall back to cookie auth.
+      }
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(body),
       });
       const j = await res.json().catch(() => ({}));

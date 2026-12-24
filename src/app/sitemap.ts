@@ -18,12 +18,25 @@ async function dynamicEntries(): Promise<MetadataRoute.Sitemap> {
         .is('deleted_at', null)
         .order('published_at', { ascending: false })
         .limit(500),
+      // Imported Lion Stories redirect to lionsclubs.org, so only list the
+      // club's own. Falls back to all stories before migration 0082.
       supabase
         .from('stories')
         .select('slug, updated_at')
         .eq('is_published', true)
         .is('deleted_at', null)
-        .limit(500),
+        .is('external_source', null)
+        .limit(500)
+        .then(async (res) =>
+          res.error
+            ? supabase
+                .from('stories')
+                .select('slug, updated_at')
+                .eq('is_published', true)
+                .is('deleted_at', null)
+                .limit(500)
+            : res,
+        ),
       supabase.from('campaigns').select('slug, updated_at').eq('is_active', true).limit(200),
     ]);
 
@@ -68,11 +81,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/`,           lastModified: now, changeFrequency: 'daily',   priority: 1.0 },
     { url: `${base}/about`,      lastModified: now, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${base}/activities`, lastModified: now, changeFrequency: 'weekly',  priority: 0.8 },
+    { url: `${base}/directory`,  lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${base}/stories`,    lastModified: now, changeFrequency: 'weekly',  priority: 0.85 },
     { url: `${base}/campaigns`,  lastModified: now, changeFrequency: 'weekly',  priority: 0.85 },
-    { url: `${base}/impact`,     lastModified: now, changeFrequency: 'weekly',  priority: 0.8 },
     { url: `${base}/blog`,       lastModified: now, changeFrequency: 'daily',   priority: 0.9 },
     { url: `${base}/events`,     lastModified: now, changeFrequency: 'weekly',  priority: 0.8 },
+    { url: `${base}/gallery`,    lastModified: now, changeFrequency: 'weekly',  priority: 0.7 },
     { url: `${base}/media`,      lastModified: now, changeFrequency: 'weekly',  priority: 0.7 },
     { url: `${base}/donate`,     lastModified: now, changeFrequency: 'monthly', priority: 0.95 },
     { url: `${base}/contact`,    lastModified: now, changeFrequency: 'yearly',  priority: 0.5 },
