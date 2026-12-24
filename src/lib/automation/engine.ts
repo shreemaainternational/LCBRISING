@@ -1,3 +1,4 @@
+import { RECEIVED_COLUMNS, onlyReceived } from '@/lib/donations/received';
 import { createAdminClient } from '@/lib/supabase/server';
 import { sendEmail, emailTemplates } from '@/lib/email';
 import { resolveEmailTemplate, resolveWhatsAppTemplate } from '@/lib/templates';
@@ -479,7 +480,7 @@ const handlers: Record<string, JobHandler> = {
     const [{ data: acts }, { data: dons }, { count: newMembers }, { data: events }, { data: officers }] =
       await Promise.all([
         supabase.from('activities').select('beneficiaries').gte('created_at', weekAgoIso),
-        supabase.from('donations').select('amount').gte('created_at', weekAgoIso),
+        supabase.from('donations').select(`amount, ${RECEIVED_COLUMNS}`).gte('created_at', weekAgoIso),
         supabase.from('members').select('*', { count: 'exact', head: true }).gte('created_at', weekAgoIso).is('deleted_at', null),
         supabase.from('events').select('title, date').gte('date', new Date(now).toISOString()).lte('date', in14Iso).order('date').limit(8),
         supabase
@@ -491,7 +492,7 @@ const handlers: Record<string, JobHandler> = {
       ]);
 
     const beneficiaries = (acts ?? []).reduce((s, a) => s + Number(a.beneficiaries ?? 0), 0);
-    const donations = (dons ?? []).reduce((s, d) => s + Number(d.amount ?? 0), 0);
+    const donations = onlyReceived(dons).reduce((s, d) => s + Number(d.amount ?? 0), 0);
     const periodLabel = `${formatDate(weekAgoIso)} – ${formatDate(new Date(now).toISOString())}`;
     const stats = {
       periodLabel,

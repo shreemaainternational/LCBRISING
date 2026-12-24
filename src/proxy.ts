@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { boundedFetch } from '@/lib/supabase/fetch';
 import { isSupabaseConfigured, isDevAuthBypass, env } from '@/lib/env';
 import { computeMfaState, MFA_SETTINGS_PATH } from '@/lib/mfa';
 
@@ -94,6 +95,7 @@ export async function proxy(request: NextRequest) {
     env.NEXT_PUBLIC_SUPABASE_URL!,
     env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: boundedFetch },
       cookies: {
         getAll: () => request.cookies.getAll(),
         setAll: (cookiesToSet: { name: string; value: string; options?: Record<string, unknown> }[]) => {

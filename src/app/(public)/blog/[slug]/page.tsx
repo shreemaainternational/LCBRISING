@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
+import { canOptimizeImage } from '@/lib/image-hosts';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Calendar, Clock, User, Quote, ExternalLink, Megaphone, HeartHandshake } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
@@ -219,6 +220,7 @@ export default async function BlogDetailPage({
           {post.cover_url ? (
             <Image
               src={post.cover_url}
+              unoptimized={!canOptimizeImage(post.cover_url)}
               alt=""
               aria-hidden
               fill

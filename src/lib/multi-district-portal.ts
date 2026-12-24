@@ -2,6 +2,7 @@
  * Multiple-District (MD) Council portal — tops the hierarchy.
  * Rolls KPIs up across every district / region / zone / club.
  */
+import { RECEIVED_COLUMNS, onlyReceived } from '@/lib/donations/received';
 import { redirect } from 'next/navigation';
 import { getCurrentMember } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -100,7 +101,7 @@ export async function getMdKpis(mdId: string): Promise<MdKpis> {
   const [{ count: memberCount }, { data: acts }, { data: dons }, { data: vols }] = await Promise.all([
     clubIds.length ? db.from('members').select('*', { count: 'exact', head: true }).in('club_id', clubIds).is('deleted_at', null) : { count: 0 },
     clubIds.length ? db.from('activities').select('beneficiaries, amount_raised, sponsorship_amount, service_hours').in('club_id', clubIds) : { data: [] },
-    db.from('donations').select('amount'),
+    db.from('donations').select(`amount, ${RECEIVED_COLUMNS}`),
     db.from('volunteer_logs').select('hours'),
   ]);
 
@@ -117,7 +118,7 @@ export async function getMdKpis(mdId: string): Promise<MdKpis> {
     ),
     fundsRaised:
       (acts ?? []).reduce((a, b) => a + Number(b.amount_raised ?? 0) + Number(b.sponsorship_amount ?? 0), 0) +
-      (dons ?? []).reduce((a, b) => a + Number(b.amount ?? 0), 0),
+      onlyReceived(dons).reduce((a, b) => a + Number(b.amount ?? 0), 0),
     beneficiaries: (acts ?? []).reduce((a, b) => a + (b.beneficiaries ?? 0), 0),
     criticalClubs: (clubs ?? []).filter((c) => (c.health_score ?? 100) < 30).length,
   };

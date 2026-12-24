@@ -110,9 +110,9 @@ export async function getZoneAnalytics(zoneId: string): Promise<ZoneAnalyticsBun
     db.from('activities').select('id, club_id, date, beneficiaries, amount_raised, sponsorship_amount, service_hours')
       .in('club_id', clubIds).gte('date', since365.slice(0, 10)),
     db.from('attendance').select('member_id, status, occurred_at').gte('occurred_at', since60),
-    db.from('dues_invoices').select('club_id, amount, paid_amount, status').in('club_id', clubIds).neq('status', 'paid').then(
+    db.from('dues_invoices').select('club_id, amount, amount_paid, status').in('club_id', clubIds).neq('status', 'paid').then(
       (r) => r,
-      () => ({ data: [] as { club_id: string | null; amount: number; paid_amount: number | null; status: string }[] }),
+      () => ({ data: [] as { club_id: string | null; amount: number; amount_paid: number | null; status: string }[] }),
     ),
   ]);
 
@@ -158,9 +158,9 @@ export async function getZoneAnalytics(zoneId: string): Promise<ZoneAnalyticsBun
     const att = attCounter[id];
     byClub[id].attendancePct = att?.total ? Math.round((att.present / att.total) * 100) : 0;
   }
-  for (const d of (dues as { club_id: string | null; amount: number; paid_amount: number | null }[]) ?? []) {
+  for (const d of (dues as { club_id: string | null; amount: number; amount_paid: number | null }[]) ?? []) {
     if (!d.club_id || !byClub[d.club_id]) continue;
-    byClub[d.club_id].duesPending += Math.max(0, Number(d.amount ?? 0) - Number(d.paid_amount ?? 0));
+    byClub[d.club_id].duesPending += Math.max(0, Number(d.amount ?? 0) - Number(d.amount_paid ?? 0));
   }
 
   // 12-month time series — zone-wide

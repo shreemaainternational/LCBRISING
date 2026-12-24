@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { renderDonationReceipt } from '@/lib/pdf';
 import { createAdminClient } from '@/lib/supabase/server';
+import { isReceived } from '@/lib/donations/received';
 
 export const runtime = 'nodejs';
 
@@ -14,13 +15,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const supabase = createAdminClient();
   const { data: donation, error } = await supabase
     .from('donations')
-    .select('*, payments(razorpay_payment_id, status)')
+    .select('*, payment:payments!donations_payment_id_fkey(razorpay_payment_id, utr, status), linked_payments:payments!fk_payment_donation(status)')
     .eq('id', id).single();
   if (error || !donation) return NextResponse.json({ error: 'not found' }, { status: 404 });
 
-  type WithPayments = typeof donation & { payments: { razorpay_payment_id: string | null; status: string } | null };
-  const d = donation as WithPayments;
-  if (d.payments && d.payments.status !== 'captured' && d.payments.status !== 'authorized') {
+  const d = donation;
+  if (!isReceived(d)) {
     return NextResponse.json({ error: 'payment not captured' }, { status: 402 });
   }
 
@@ -32,13 +32,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     amount: d.amount,
     campaign: d.campaign,
     date: d.created_at,
-    paymentRef: d.payments?.razorpay_payment_id ?? null,
+    paymentRef: d.payment?.razorpay_payment_id ?? d.payment?.utr ?? null,
   });
 
   return new NextResponse(new Uint8Array(pdf), {
     status: 200,
     headers: {
       'content-type': 'application/pdf',
+      // Carries donor email and PAN.
+      'cache-control': 'private, no-store',
+      'x-robots-tag': 'noindex',
       'content-disposition': `inline; filename="receipt-${d.receipt_no}.pdf"`,
     },
   });

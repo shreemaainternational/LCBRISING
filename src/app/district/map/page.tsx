@@ -12,7 +12,7 @@ export default async function DistrictMapPage() {
   const db = createAdminClient();
 
   const { data: clubs } = await db.from('clubs')
-    .select('id, name, city, state, latitude, longitude, health_score, members(count), zones(name)')
+    .select('id, name, city, state, latitude, longitude, health_score, members!members_club_id_fkey(count), zones(name)')
     .eq('district_id', ctx.district.id)
     .is('deleted_at', null);
 

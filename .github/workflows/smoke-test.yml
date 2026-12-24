@@ -11,7 +11,7 @@ on:
       base_url:
         description: 'Site to test. Defaults to production.'
         required: true
-        default: 'https://barodarisingstar.com'
+        default: 'https://www.barodarisingstar.com'
 
 permissions:
   contents: read
@@ -22,10 +22,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '20' }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
       - name: Run smoke test
         env:
-          BASE_URL: ${{ inputs.base_url || vars.PRODUCTION_URL || 'https://barodarisingstar.com' }}
+          BASE_URL: ${{ inputs.base_url || vars.PRODUCTION_URL || 'https://www.barodarisingstar.com' }}
         run: node scripts/smoke-test.mjs

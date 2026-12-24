@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { OPTIMIZED_IMAGE_HOSTS } from './src/lib/image-hosts';
 
 const nextConfig: NextConfig = {
   // Self-hosted on server.shreemaainternational.com via Docker — standalone
@@ -6,14 +7,9 @@ const nextConfig: NextConfig = {
   // .next/standalone, instead of shipping the full node_modules tree.
   output: 'standalone',
   images: {
-    remotePatterns: [
-      { protocol: 'https', hostname: '**.supabase.co' },
-      { protocol: 'https', hostname: 'images.unsplash.com' },
-      // Blog/story/campaign cover images can be admin-entered URLs from any
-      // host; allow optimisation of any HTTPS image so <Image> never 500s on
-      // an unconfigured host. Sources are author-controlled, not visitor input.
-      { protocol: 'https', hostname: '**' },
-    ],
+    // Admin-entered images from other hosts use `unoptimized`; see
+    // canOptimizeImage in src/lib/image-hosts.ts.
+    remotePatterns: OPTIMIZED_IMAGE_HOSTS.map((hostname) => ({ protocol: 'https' as const, hostname })),
   },
   serverExternalPackages: ['pdfkit'],
   async headers() {

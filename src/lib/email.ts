@@ -15,9 +15,15 @@ export interface SendEmailArgs {
   html: string;
   text?: string;
   attachments?: { filename: string; content: Buffer | string }[];
+  replyTo?: string;
 }
 
-export async function sendEmail({ to, subject, html, text, attachments }: SendEmailArgs) {
+/**
+ * Resolves only when Resend accepted the message; throws otherwise. The SDK
+ * reports API failures as `{ error }` instead of throwing, so without this
+ * check a rejected email was recorded as sent.
+ */
+export async function sendEmail({ to, subject, html, text, attachments, replyTo }: SendEmailArgs): Promise<{ ok: true; id: string | null }> {
   const from = env.RESEND_FROM_EMAIL || 'noreply@barodarisingstar.com';
   const result = await client().emails.send({
     from,
@@ -25,12 +31,14 @@ export async function sendEmail({ to, subject, html, text, attachments }: SendEm
     subject,
     html,
     text,
+    replyTo,
     attachments: attachments?.map((a) => ({
       filename: a.filename,
       content: typeof a.content === 'string' ? a.content : a.content.toString('base64'),
     })),
   });
-  return result;
+  if (result.error) throw new Error(`Email rejected: ${result.error.message}`);
+  return { ok: true, id: result.data?.id ?? null };
 }
 
 // ----- templates --------------------------------------------------
@@ -169,7 +177,7 @@ function layout(body: string) {
   </body></html>`;
 }
 
-function escape(s: string) {
+export function escape(s: string) {
   return s.replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!),
   );

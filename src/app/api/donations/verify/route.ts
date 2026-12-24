@@ -85,11 +85,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Payment verification failed' }, { status: 400 });
   }
 
+  // Authorised means the bank approved it but the money has not moved yet;
+  // the payment.captured webhook settles it.
+  const captured = gateway.status === 'captured';
+
   // 3. Settle — guard on the prior status so a duplicate/concurrent
   //    call cannot double-enqueue receipts.
   const { data: payment, error } = await supabase
     .from('payments')
-    .update({ status: 'captured', razorpay_payment_id, razorpay_signature })
+    .update({ status: gateway.status, razorpay_payment_id, razorpay_signature })
     .eq('id', record.id)
     .in('status', SETTLEABLE)
     .select('id, donation_id, dues_id, type, receipt_no')
@@ -100,6 +104,10 @@ export async function POST(req: Request) {
   if (!payment) {
     // Another request settled it between our load and update — success.
     return NextResponse.json({ ok: true, receipt_no: record.receipt_no });
+  }
+
+  if (!captured) {
+    return NextResponse.json({ ok: true, pending: true, receipt_no: payment.receipt_no });
   }
 
   if (payment.dues_id) {

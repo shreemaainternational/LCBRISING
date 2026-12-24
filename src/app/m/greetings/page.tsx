@@ -42,7 +42,7 @@ function ageOn(birthday: string): number | null {
 export default async function MobileGreetings() {
   const db = createAdminClient();
   const { data } = await db.from('members')
-    .select('id, name, phone, email, birthday, club_id, clubs(name)')
+    .select('id, name, phone, email, birthday, club_id, clubs!members_club_id_fkey(name)')
     .is('deleted_at', null)
     .not('birthday', 'is', null);
   const rows = (data ?? []) as unknown as MemberRow[];

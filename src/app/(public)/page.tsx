@@ -1,3 +1,4 @@
+import { RECEIVED_COLUMNS, onlyReceived } from '@/lib/donations/received';
 import { createClient, createAdminClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/env';
 import { collectActivityPhotos, type ActivityMediaRow } from '@/lib/activity-media';
@@ -40,10 +41,10 @@ async function getStats() {
     ] = await Promise.all([
       supabase.from('members').select('*', { count: 'exact', head: true }).is('deleted_at', null).eq('status', 'active'),
       supabase.from('activities').select('*', { count: 'exact', head: true }),
-      supabase.from('donations').select('amount'),
+      supabase.from('donations').select(`amount, ${RECEIVED_COLUMNS}`),
       supabase.from('activities').select('beneficiaries'),
     ]);
-    const totalDonations = (donationsAgg ?? []).reduce((s, d) => s + Number(d.amount), 0);
+    const totalDonations = onlyReceived(donationsAgg).reduce((s, d) => s + Number(d.amount), 0);
     const totalBeneficiaries = (activityAgg ?? []).reduce(
       (s, a) => s + Number((a as { beneficiaries?: number }).beneficiaries ?? 0),
       0,

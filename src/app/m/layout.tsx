@@ -1,3 +1,4 @@
+import type { Viewport } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Bell, Settings } from 'lucide-react';
@@ -10,7 +11,12 @@ const DISTRICT_CODE = '3232F1';
 
 export const metadata = {
   title: 'Lions District 3232F1 · Service First',
-  viewport: 'width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
   themeColor: '#1e40af',
 };
 

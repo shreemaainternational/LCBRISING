@@ -1,3 +1,4 @@
+import { RECEIVED_COLUMNS, onlyReceived } from '@/lib/donations/received';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
@@ -53,13 +54,13 @@ export default async function DistrictDashboardPage({ params }: { params: Promis
     clubIds.length
       ? db.from('activities').select('category, beneficiaries, service_hours, amount_raised, date, club_id').in('club_id', clubIds)
       : Promise.resolve({ data: [] as { category: string | null; beneficiaries: number; service_hours: number; amount_raised: number; date: string; club_id: string | null }[] }),
-    db.from('donations').select('amount, donor_email, created_at'),
+    db.from('donations').select(`amount, donor_email, created_at, ${RECEIVED_COLUMNS}`),
     db.from('officers').select('id', { count: 'exact', head: true }).eq('scope_kind', 'club').in('scope_id', clubIds.length ? clubIds : ['00000000-0000-0000-0000-000000000000']).eq('status', 'active'),
   ]);
 
   const memberList = members ?? [];
   const actList = activities ?? [];
-  const donList = donations ?? [];
+  const donList = onlyReceived(donations);
   const buckets = monthBuckets(now);
 
   // ---- Membership KPIs + monthly totals (cumulative to each month end).

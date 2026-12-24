@@ -7,7 +7,7 @@ name: Scheduled jobs
 # activity.
 #
 # Secret:   CRON_SECRET (same value as the CRON_SECRET Railway variable)
-# Variable: PRODUCTION_URL (optional, defaults to https://barodarisingstar.com)
+# Variable: PRODUCTION_URL (optional, defaults to https://www.barodarisingstar.com)
 
 on:
   schedule:
@@ -69,13 +69,14 @@ jobs:
 
       - name: Call job
         env:
-          BASE_URL: ${{ vars.PRODUCTION_URL || 'https://barodarisingstar.com' }}
+          BASE_URL: ${{ vars.PRODUCTION_URL || 'https://www.barodarisingstar.com' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           JOB_PATH: ${{ steps.job.outputs.path }}
         run: |
           set -euo pipefail
           if [ -z "$CRON_SECRET" ]; then
-            echo "::warning::CRON_SECRET is not set; calling without auth."
+            echo "::error::CRON_SECRET is not set. Add it as a repository secret with the same value as the Railway variable."
+            exit 1
           fi
           echo "GET $BASE_URL$JOB_PATH"
           code=$(curl -sS -o /tmp/out -w '%{http_code}' --max-time 600 \

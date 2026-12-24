@@ -8,7 +8,7 @@
  *
  * Usage:
  *   node scripts/smoke-test.mjs
- *   BASE_URL=https://barodarisingstar.com node scripts/smoke-test.mjs
+ *   BASE_URL=https://www.barodarisingstar.com node scripts/smoke-test.mjs
  *   BASE_URL=http://localhost:3000 node scripts/smoke-test.mjs
  *
  * Exit codes:
@@ -16,7 +16,7 @@
  *   1  - one or more checks failed
  */
 
-const BASE_URL = (process.env.BASE_URL || 'https://barodarisingstar.com').replace(/\/$/, '');
+const BASE_URL = (process.env.BASE_URL || 'https://www.barodarisingstar.com').replace(/\/$/, '');
 const TIMEOUT_MS = 15_000;
 
 /** @type {{name: string, ok: boolean, detail: string}[]} */
@@ -138,6 +138,12 @@ await check('GET /api/health -> ok:true', async () => {
   return `integrations=[${live.join(',') || 'none'}]`;
 });
 
+await check('Database is reachable', async () => {
+  const res = await fetchWithTimeout(`${BASE_URL}/api/health`);
+  const { database } = await res.json();
+  assert(database === 'ok', `database=${database ?? 'not reported (old build)'}`);
+});
+
 // ---------------------------------------------------------------------
 // Deployment freshness probe.
 // /api/crm/permissions is the simplest "is the new build live?" canary
@@ -152,7 +158,7 @@ await check('Deployment carries Phase 1-17 routes (canary)', async () => {
   if (res.status === 404 && /html/i.test(ct)) {
     throw new Error(
       'production deployment is STALE — /api/crm/* routes missing. ' +
-      'Run the "Sync Vercel env vars and redeploy" workflow on main to fix.',
+      'Check the latest Railway deployment of main.',
     );
   }
   assert([401, 403, 200].includes(res.status), await describeResponse(res));

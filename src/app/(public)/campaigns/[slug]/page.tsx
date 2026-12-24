@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
+import { canOptimizeImage } from '@/lib/image-hosts';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Heart, Target, Users, Clock, HandCoins, HeartHandshake } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
@@ -181,6 +182,7 @@ export default async function CampaignDetailPage({
           {campaign.hero_image ? (
             <Image
               src={campaign.hero_image}
+              unoptimized={!canOptimizeImage(campaign.hero_image)}
               alt=""
               aria-hidden
               fill

@@ -80,10 +80,10 @@ export async function getZoneAwardEligibility(zoneId: string): Promise<ClubAward
     db.from('activities').select('club_id, beneficiaries, service_hours, date')
       .in('club_id', clubIds).gte('date', since365.slice(0, 10)),
     db.from('attendance').select('member_id, status, occurred_at').gte('occurred_at', since60),
-    db.from('dues_invoices').select('club_id, status, amount, paid_amount')
+    db.from('dues_invoices').select('club_id, status, amount, amount_paid')
       .in('club_id', clubIds).neq('status', 'paid').then(
         (r) => r,
-        () => ({ data: [] as { club_id: string | null; status: string; amount: number; paid_amount: number | null }[] }),
+        () => ({ data: [] as { club_id: string | null; status: string; amount: number; amount_paid: number | null }[] }),
       ),
   ]);
 

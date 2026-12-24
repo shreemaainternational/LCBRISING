@@ -68,6 +68,7 @@ export async function POST(req: Request) {
     if (newStatus === 'captured') {
       if (record.donation_id) {
         await enqueueJob('send_donation_receipt', { donation_id: record.donation_id });
+        await enqueueJob('on_donation_received', { donation_id: record.donation_id });
       }
       if (record.dues_id) {
         await supabase.from('dues').update({ status: 'paid', paid_at: new Date().toISOString() })
