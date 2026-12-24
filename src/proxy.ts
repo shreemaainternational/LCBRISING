@@ -1,9 +1,15 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { isSupabaseConfigured, isDevAuthBypass, env } from '@/lib/env';
+import { computeMfaState, MFA_SETTINGS_PATH } from '@/lib/mfa';
 
 const ADMIN_PREFIX = '/admin';
 const LOGIN_PATH = '/login';
+
+// Coarse mobile-device sniff used only to auto-route the landing page to the
+// mobile app. Not a security boundary — just a routing convenience.
+const MOBILE_UA =
+  /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini|Windows Phone|Mobile/i;
 
 /**
  * Auth middleware with two jobs:
@@ -35,6 +41,27 @@ const LOGIN_PATH = '/login';
  * return must carry that cookie jar — see redirectWithCookies().
  */
 export async function proxy(request: NextRequest) {
+  // Mobile auto-route: send phone visitors from the marketing landing page
+  // (`/`) to the installable mobile app at `/m`. Only the root path is
+  // intercepted, so shared deep links open directly on any device. Append
+  // `?desktop=1` to stay on the desktop site — the choice is remembered via a
+  // `prefer-desktop` cookie.
+  if (request.nextUrl.pathname === '/') {
+    if (request.nextUrl.searchParams.get('desktop') === '1') {
+      const res = NextResponse.next({ request });
+      res.cookies.set('prefer-desktop', '1', { path: '/', maxAge: 60 * 60 * 24 * 30 });
+      return res;
+    }
+    if (
+      request.cookies.get('prefer-desktop')?.value !== '1' &&
+      MOBILE_UA.test(request.headers.get('user-agent') ?? '')
+    ) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/m';
+      return NextResponse.redirect(url);
+    }
+  }
+
   let response = NextResponse.next({ request });
 
   if (!isSupabaseConfigured()) return response;
@@ -86,7 +113,18 @@ export async function proxy(request: NextRequest) {
   );
 
   // IMPORTANT: refreshes and persists the session for this request.
-  const { data: { user } } = await supabase.auth.getUser();
+  // getUser() throws (rather than returning { user: null }) when the
+  // refresh token cookie is present but invalid/revoked — e.g. after a
+  // Supabase project reset or a token consumed by a concurrent request.
+  // Left uncaught this crashed the middleware and 500'd every request
+  // carrying that cookie, admin and public alike. Treat it the same as
+  // "no session" instead.
+  let user = null;
+  try {
+    ({ data: { user } } = await supabase.auth.getUser());
+  } catch {
+    user = null;
+  }
 
   // Only /admin/* gets the redirect-to-login treatment.
   if (isAdminPath && !user) {
@@ -94,6 +132,37 @@ export async function proxy(request: NextRequest) {
     url.pathname = LOGIN_PATH;
     url.searchParams.set('redirectTo', path);
     return redirectWithCookies(url, response);
+  }
+
+  // Two-factor (Google Authenticator / any TOTP app) on /admin/*:
+  //   - enrolled but this session hasn't entered a code yet → /login, which
+  //     shows the 6-digit code prompt (login never redirects, so no loop);
+  //   - MFA required and not enrolled yet → the setup page, which is the one
+  //     /admin route reachable without a second factor.
+  if (isAdminPath && user) {
+    let accessToken: string | null = null;
+    try {
+      accessToken = (await supabase.auth.getSession()).data.session?.access_token ?? null;
+    } catch {
+      accessToken = null;
+    }
+    const mfa = computeMfaState(user, accessToken);
+    if (mfa.needsChallenge) {
+      const url = request.nextUrl.clone();
+      url.pathname = LOGIN_PATH;
+      url.search = '';
+      url.searchParams.set('step', 'mfa');
+      url.searchParams.set('redirectTo', path);
+      return redirectWithCookies(url, response);
+    }
+    if (mfa.needsEnrollment && !path.startsWith(MFA_SETTINGS_PATH)) {
+      const url = request.nextUrl.clone();
+      url.pathname = MFA_SETTINGS_PATH;
+      url.search = '';
+      url.searchParams.set('required', '1');
+      url.searchParams.set('redirectTo', path);
+      return redirectWithCookies(url, response);
+    }
   }
 
   return response;

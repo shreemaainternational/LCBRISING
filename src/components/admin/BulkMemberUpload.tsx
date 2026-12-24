@@ -28,7 +28,7 @@ type ParsedRow = {
 
 type RowResult = {
   row: number;
-  status: 'inserted' | 'updated' | 'skipped' | 'failed' | 'valid';
+  status: 'inserted' | 'updated' | 'skipped' | 'failed' | 'valid' | 'ready' | 'unchanged' | 'forbidden';
   name?: string;
   email?: string;
   reason?: string;
@@ -43,6 +43,9 @@ type BulkResponse = {
   clubs_created?: number;
   placement?: { region: string | null; zone: string | null } | null;
   to_insert?: number;
+  to_transfer?: number;
+  transfer_reason_required?: boolean;
+  to_update?: number;
   dry_run?: boolean;
   rows?: RowResult[];
   error?: string;
@@ -138,14 +141,23 @@ const LIONS_FIELDS: Record<string, string[]> = {
   membership_type: ['membershipfulltype'],
 };
 
-export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
+export function BulkMemberUpload({
+  clubs = [], defaultClubId, defaultClubName,
+}: {
+  clubs?: ClubOption[];
+  /** When set, sheet rows that don't name a club attach to this club. */
+  defaultClubId?: string;
+  defaultClubName?: string;
+}) {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
+  const batchId = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [source, setSource] = useState<'lions' | 'template' | null>(null);
   const [region, setRegion] = useState('');
   const [zone, setZone] = useState('');
+  const [transferReason, setTransferReason] = useState('');
   const [rows, setRows] = useState<ParsedRow[] | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [result, setResult] = useState<BulkResponse | null>(null);
@@ -158,12 +170,15 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
   const invalidRows = rows?.filter((r) => r.error) ?? [];
 
   function resolveClub(nameOrId: string): { club_id: string | null; club_label: string | null } {
+    // Scoped upload (within a club): every row belongs to that club, whatever
+    // the sheet's own club column says.
+    if (defaultClubId) return { club_id: defaultClubId, club_label: defaultClubName ?? null };
     if (!nameOrId) return { club_id: null, club_label: null };
     if (UUID_RE.test(nameOrId) && clubById.has(nameOrId)) {
       return { club_id: nameOrId, club_label: clubById.get(nameOrId)!.name };
     }
     const found = clubByName.get(nameOrId.toLowerCase().trim());
-    if (found) return { club_id: found.id, club_label: found.name };
+    if (found) return { club_id: null, club_label: found.name };
     return { club_id: null, club_label: `${nameOrId} (not found)` };
   }
 
@@ -220,8 +235,10 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
 
       let error: string | undefined;
       if (!name || name.length < 2) error = 'Name is required';
-      else if (!email || !EMAIL_RE.test(email)) error = 'No valid email in export';
       else if (!memberId) error = 'Membership number is required';
+      // Into-a-club uploads accept an email-less row (it updates an existing
+      // member matched by membership number); a plain roster still needs email.
+      else if (!defaultClubId && (!email || !EMAIL_RE.test(email))) error = 'No valid email in export';
 
       out.push({
         row: i + 1, name, email, phone, whatsapp, role: 'member', status,
@@ -266,8 +283,10 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
 
       let error: string | undefined;
       if (!name || name.length < 2) error = 'Name is required (min 2 chars)';
-      else if (!email || !EMAIL_RE.test(email)) error = 'Valid email required';
       else if (!lionsMemberId) error = 'Membership number is required';
+      // Into-a-club uploads accept an email-less row (it updates an existing
+      // member matched by membership number); a plain roster still needs email.
+      else if (!defaultClubId && (!email || !EMAIL_RE.test(email))) error = 'Valid email required';
 
       out.push({
         row: i + 1, name, email,
@@ -283,6 +302,8 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
 
   async function onFile(file: File) {
     setParseError(null); setResult(null); setRows(null); setSource(null);
+    batchId.current = null;
+    setTransferReason('');
     setFileName(file.name);
     try {
       const XLSX = await import('xlsx');
@@ -353,10 +374,12 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
     }));
   }
 
-  function submit() {
+  function submit(dryRun = true) {
     if (!validRows.length) return;
     setResult(null);
     start(async () => {
+      const requestBatchId = batchId.current ?? crypto.randomUUID();
+      batchId.current = requestBatchId;
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       try {
         const { data: { session } } = await createClient().auth.getSession();
@@ -367,9 +390,13 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
         method: 'POST',
         headers,
         body: JSON.stringify({
+          dry_run: dryRun,
           members: payloadRows(),
           region: region.trim() || undefined,
           zone: zone.trim() || undefined,
+          reason: transferReason.trim() || undefined,
+          batch_id: requestBatchId,
+          ...(defaultClubId ? { club_id: defaultClubId } : {}),
         }),
       });
       const j = (await res.json().catch(() => ({}))) as BulkResponse;
@@ -384,6 +411,8 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
 
   function resetAll() {
     setRows(null); setResult(null); setParseError(null); setFileName(null); setSource(null);
+    batchId.current = null;
+    setTransferReason('');
     if (fileInput.current) fileInput.current.value = '';
   }
 
@@ -407,6 +436,12 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
             <Sparkles size={14} className="text-emerald-500" />
             Bulk member upload — Lions International export or Excel / CSV
           </h3>
+          {defaultClubName && (
+            <p className="text-xs text-emerald-800 bg-emerald-100 rounded px-2 py-1 mt-1 inline-block">
+              Every row will be added to <strong>{defaultClubName}</strong> (the sheet&rsquo;s own Club column is ignored).
+              Members who already exist are re-assigned to this club and updated from the sheet.
+            </p>
+          )}
           <p className="text-xs text-gray-600 mt-0.5">
             Upload the <strong>Lions International &ldquo;Member Contact Information&rdquo;</strong> Excel export as-is
             {' '}(from MyLion / the Lion Portal) — the banner, grouping and footer rows are handled automatically.
@@ -450,12 +485,12 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-end gap-3">
+      {!defaultClubId && <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="block">
           <span className="block text-xs font-semibold text-gray-700 mb-1">Region</span>
           <input
             value={region}
-            onChange={(e) => setRegion(e.target.value)}
+            onChange={(e) => { setRegion(e.target.value); setResult(null); }}
             placeholder="e.g. Region 5"
             className="px-3 py-2 border rounded-md text-sm bg-white w-40"
           />
@@ -464,7 +499,7 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
           <span className="block text-xs font-semibold text-gray-700 mb-1">Zone</span>
           <input
             value={zone}
-            onChange={(e) => setZone(e.target.value)}
+            onChange={(e) => { setZone(e.target.value); setResult(null); }}
             placeholder="e.g. Zone 1"
             className="px-3 py-2 border rounded-md text-sm bg-white w-40"
           />
@@ -473,7 +508,24 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
           Optional. When set, the club(s) in this file are created/placed under this Region &amp; Zone
           (in District 3232 F1), so the roster organizes zone-wise. Leave blank to import without a zone.
         </span>
-      </div>
+      </div>}
+      {defaultClubId && (
+        <p className="mt-3 text-xs text-gray-500">
+          New members will be added to {defaultClubName ?? 'this club'}. Existing members are reassigned only through the authorized transfer workflow.
+        </p>
+      )}
+      <label className="mt-3 block max-w-lg">
+        <span className="block text-xs font-semibold text-gray-700 mb-1">
+          Reason for reassigning existing members
+        </span>
+        <input
+          value={transferReason}
+          onChange={(e) => setTransferReason(e.target.value)}
+          maxLength={500}
+          placeholder="Required only when an existing member will move clubs"
+          className="w-full px-3 py-2 border rounded-md text-sm bg-white"
+        />
+      </label>
 
       {parseError && (
         <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-red-700">
@@ -537,13 +589,25 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
           <div className="flex items-center gap-3 mt-3">
             <button
               type="button"
-              onClick={submit}
+              onClick={() => submit(true)}
               disabled={pending || !validRows.length}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-gradient-to-r from-emerald-500 to-emerald-600 text-white text-sm font-semibold disabled:opacity-60"
             >
               {pending ? <Loader2 className="animate-spin" size={14} /> : <Upload size={14} />}
-              {pending ? 'Importing…' : `Import ${validRows.length} member${validRows.length === 1 ? '' : 's'}`}
+              {pending ? 'Checking…' : `Preview ${validRows.length} member${validRows.length === 1 ? '' : 's'}`}
             </button>
+            {result?.dry_run && (
+              <button
+                type="button"
+                onClick={() => submit(false)}
+                disabled={pending || (result.transfer_reason_required && transferReason.trim().length < 3)}
+                title={result.transfer_reason_required && transferReason.trim().length < 3 ? 'Enter a transfer reason first' : undefined}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-navy-700 text-white text-sm font-semibold disabled:opacity-60"
+              >
+                {pending ? <Loader2 className="animate-spin" size={14} /> : <Upload size={14} />}
+                {pending ? 'Importing…' : 'Apply import'}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -551,14 +615,23 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
       {result && !result.error && (
         <div className="mt-4 border rounded-md p-3 bg-green-50 text-sm">
           <div className="inline-flex items-center gap-1.5 text-green-800 font-medium">
-            <CheckCircle2 size={15} /> Imported {result.inserted ?? 0} member(s)
+            <CheckCircle2 size={15} /> {result.dry_run ? 'Preview' : 'Imported'} {result.dry_run ? result.to_insert ?? 0 : result.inserted ?? 0}
+            {(result.updated ?? 0) > 0 && <> · updated {result.updated}</>} member(s)
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2 text-xs text-gray-700">
-            <div>Inserted: <strong>{result.inserted ?? 0}</strong></div>
-            <div>Club linked: <strong>{result.updated ?? 0}</strong></div>
+            <div>{result.dry_run ? 'To insert' : 'Inserted'}: <strong>{result.dry_run ? result.to_insert ?? 0 : result.inserted ?? 0}</strong></div>
+            <div>{result.dry_run ? 'Transfers' : 'Updated'}: <strong>{result.dry_run ? result.to_transfer ?? 0 : result.updated ?? 0}</strong></div>
             <div>Skipped: <strong>{result.skipped ?? 0}</strong></div>
             <div>Failed: <strong>{result.failed ?? 0}</strong></div>
           </div>
+          {result.dry_run && <p className="mt-2 text-xs text-gray-600">No records have changed. Review the transfer rows and then apply.</p>}
+          {result.dry_run && result.rows?.some((r) => r.status === 'ready' && r.reason) && (
+            <ul className="mt-2 space-y-1 text-xs text-amber-700">
+              {result.rows.filter((r) => r.status === 'ready' && r.reason).map((r) => (
+                <li key={r.row}>row {r.row}: {r.email ?? r.name ?? ''} — {r.reason}</li>
+              ))}
+            </ul>
+          )}
           {(result.clubs_created ?? 0) > 0 && (
             <div className="mt-1 text-xs text-emerald-700">{result.clubs_created} club(s) created from the upload.</div>
           )}
@@ -572,7 +645,7 @@ export function BulkMemberUpload({ clubs = [] }: { clubs?: ClubOption[] }) {
               <summary className="cursor-pointer text-gray-700">Show skipped / failed rows</summary>
               <ul className="mt-2 space-y-1 text-xs max-h-40 overflow-auto">
                 {result.rows!
-                  .filter((r) => r.status === 'skipped' || r.status === 'failed')
+                  .filter((r) => r.status === 'skipped' || r.status === 'failed' || r.status === 'forbidden')
                   .map((r) => (
                     <li key={r.row} className={r.status === 'failed' ? 'text-red-700' : 'text-amber-700'}>
                       row {r.row}: {r.email ?? r.name ?? ''} — {r.reason}

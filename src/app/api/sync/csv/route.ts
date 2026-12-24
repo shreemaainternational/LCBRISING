@@ -6,9 +6,20 @@ import { runSyncJob, type SyncEntity } from '@/lib/sync';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
+/** True when the upload is an Excel workbook (by extension or ZIP magic bytes). */
+function isExcel(file: File, head: Uint8Array): boolean {
+  const name = file.name.toLowerCase();
+  if (name.endsWith('.xlsx') || name.endsWith('.xls') || name.endsWith('.xlsm')) return true;
+  // .xlsx is a ZIP → starts with "PK\x03\x04"; legacy .xls (OLE2) with 0xD0CF.
+  if (head[0] === 0x50 && head[1] === 0x4b) return true;
+  if (head[0] === 0xd0 && head[1] === 0xcf) return true;
+  return false;
+}
+
 const ALLOWED: SyncEntity[] = [
   'members',
   'clubs',
+  'districts',
   'officers',
   'attendance',
   'donations',
@@ -64,16 +75,8 @@ export async function POST(req: NextRequest) {
   }
 
   const buf = Buffer.from(await file.arrayBuffer());
-  // Detect an Excel workbook by extension or magic bytes (ZIP "PK" for .xlsx,
-  // OLE "D0 CF" for legacy .xls) — reading it as text is what produced the
-  // "unsupported Unicode escape sequence" crash.
-  const looksExcel =
-    /\.(xlsx|xlsm|xlsb|xls)$/i.test(file.name) ||
-    (buf[0] === 0x50 && buf[1] === 0x4b) ||
-    (buf[0] === 0xd0 && buf[1] === 0xcf);
-
   let csv: string;
-  if (looksExcel) {
+  if (isExcel(file, new Uint8Array(buf.subarray(0, 8)))) {
     let wb: XLSX.WorkBook;
     try {
       wb = XLSX.read(buf, { type: 'buffer', cellDates: true });
@@ -101,13 +104,12 @@ export async function POST(req: NextRequest) {
     // Generic Excel → convert the first sheet to CSV and continue.
     const ws = wb.Sheets[wb.SheetNames[0]];
     if (!ws) return NextResponse.json({ error: 'empty_workbook', message: 'The Excel file has no sheets.' }, { status: 400 });
-    csv = XLSX.utils.sheet_to_csv(ws);
+    csv = XLSX.utils.sheet_to_csv(ws, { blankrows: false });
   } else {
     csv = buf.toString('utf8');
   }
 
   csv = sanitize(csv);
-
   try {
     const { logId, result } = await runSyncJob({
       source: 'csv',

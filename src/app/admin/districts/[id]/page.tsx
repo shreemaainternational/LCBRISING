@@ -4,6 +4,7 @@ import { ArrowLeft, Building2, Users, Map, MapPin, Calendar, BarChart3 } from 'l
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { createClient, createAdminClient } from '@/lib/supabase/server';
+import { requireAdminPage } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,8 +36,7 @@ export default async function DistrictDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  // Admin-gated page: service-role read so the district's member count bypasses
-  // the self-referential members RLS policy.
+  await requireAdminPage();
   const supa = process.env.SUPABASE_SERVICE_ROLE_KEY ? createAdminClient() : await createClient();
 
   const [districtRes, clubsRes, memberCount, officerCount, regionCount, zoneCount] = await Promise.all([

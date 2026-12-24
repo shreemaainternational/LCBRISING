@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Search, Calendar, Newspaper, Globe, Tv, Share2 } from 'lucide-react';
-import { ShareCardTrigger } from './ShareButton';
+import { DetailModal, type DetailItem } from '@/components/site/DetailModal';
 
 export type MediaItem = {
   id: string;
@@ -13,6 +13,21 @@ export type MediaItem = {
   image: string;
   url?: string;
 };
+
+function toDetail(m: MediaItem): DetailItem {
+  return {
+    id: m.id,
+    title: m.title,
+    kicker: `${m.type} · ${m.outlet}`,
+    dateLabel: m.date,
+    photos: [m.image],
+    body: `Media coverage of Lions Club of Baroda Rising Star by ${m.outlet} (${m.type}).`,
+    ctas: m.url
+      ? [{ href: m.url, label: 'Read original coverage', external: true, variant: 'navy' }]
+      : undefined,
+    sharePath: '/media',
+  };
+}
 
 const TYPE_META: Record<
   MediaItem['type'],
@@ -25,6 +40,7 @@ const TYPE_META: Record<
 
 export function MediaExplorer({ items }: { items: MediaItem[] }) {
   const [query, setQuery] = useState('');
+  const [open, setOpen] = useState<DetailItem | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -72,15 +88,10 @@ export function MediaExplorer({ items }: { items: MediaItem[] }) {
                 const meta = TYPE_META[m.type];
                 const Icon = meta.icon;
                 return (
-                  <ShareCardTrigger
+                  <button
                     key={m.id}
-                    title={m.title}
-                    text={`${m.outlet} · ${m.type} coverage — ${m.date}`}
-                    url={m.url ?? '/media'}
-                    image={m.image}
-                    meta={`${m.date} · ${m.outlet}`}
-                    href={m.url}
-                    hrefLabel="View coverage"
+                    type="button"
+                    onClick={() => setOpen(toDetail(m))}
                     className="group text-left w-full bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col hover:shadow-md transition-shadow"
                   >
                     <div className="relative">
@@ -111,13 +122,15 @@ export function MediaExplorer({ items }: { items: MediaItem[] }) {
                         View &amp; share <Share2 size={14} />
                       </div>
                     </div>
-                  </ShareCardTrigger>
+                  </button>
                 );
               })}
             </div>
           )}
         </div>
       </section>
+
+      <DetailModal item={open} onClose={() => setOpen(null)} />
     </>
   );
 }

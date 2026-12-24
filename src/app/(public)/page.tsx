@@ -1,8 +1,6 @@
-import Link from 'next/link';
-import { Button } from '@/components/ui/button';
 import { createClient, createAdminClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/env';
-import { ActivityCardModal } from '@/components/site/ActivityCardModal';
+import { collectActivityPhotos, type ActivityMediaRow } from '@/lib/activity-media';
 import { HeroSlideshow } from '@/components/site/HeroSlideshow';
 import { StatsBanner } from '@/components/site/StatsBanner';
 import { AboutSection } from '@/components/site/AboutSection';
@@ -13,6 +11,7 @@ import { DonateCTABanner } from '@/components/site/DonateCTABanner';
 import { DonationThermometer } from '@/components/site/DonationThermometer';
 import { NewsletterSignup } from '@/components/site/NewsletterSignup';
 import { FinalCTA } from '@/components/site/FinalCTA';
+import { RecentActivities } from '@/components/site/RecentActivities';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
@@ -66,10 +65,20 @@ async function getRecentActivities() {
     const supabase = await createClient();
     const { data } = await supabase
       .from('activities')
-      .select('id, title, description, beneficiaries, date, location, photos')
+      .select('id, title, description, beneficiaries, lion_members_count, service_hours, date, location, photos, before_photos, after_photos, videos')
       .order('date', { ascending: false })
       .limit(3);
-    return data ?? [];
+    return (data ?? []).map((a) => ({
+      id: a.id,
+      title: a.title,
+      description: a.description,
+      date: a.date,
+      location: a.location,
+      beneficiaries: a.beneficiaries,
+      lionMembers: a.lion_members_count,
+      serviceHours: a.service_hours,
+      photos: collectActivityPhotos(a as ActivityMediaRow),
+    }));
   } catch {
     return [];
   }
@@ -101,39 +110,8 @@ export default async function HomePage() {
       {/* Upcoming Events strip (auto-hides if no public future events) */}
       <UpcomingEventsStrip />
 
-      {/* Recent Activities */}
-      <section className="container-page py-12">
-        <div className="flex items-end justify-between mb-8">
-          <div>
-            <h2 className="text-3xl font-bold text-navy-800">Recent Activities</h2>
-            <p className="text-gray-600 mt-2">A glimpse of our service in action.</p>
-          </div>
-          <Button asChild variant="outline">
-            <Link href="/activities">View all</Link>
-          </Button>
-        </div>
-
-        {activities.length === 0 ? (
-          <p className="text-gray-500">Activities will appear here once added.</p>
-        ) : (
-          <div className="grid md:grid-cols-3 gap-6">
-            {activities.map((a) => (
-              <ActivityCardModal
-                key={a.id}
-                activity={{
-                  id: a.id,
-                  title: a.title,
-                  description: a.description ?? null,
-                  beneficiaries: a.beneficiaries ?? null,
-                  date: a.date,
-                  location: a.location ?? null,
-                  photos: (a as { photos?: string[] | null }).photos ?? null,
-                }}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+      {/* Recent Activities — cards open a detail popup with photos + full report */}
+      <RecentActivities activities={activities} />
 
       {/* Donation thermometer */}
       <section className="container-page py-10">

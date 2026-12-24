@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { BookOpen, ExternalLink, Search } from 'lucide-react';
-import { ShareCardTrigger } from './ShareButton';
+import { DetailModal, type DetailItem } from '@/components/site/DetailModal';
 
 export type BlogStory = {
   id: string;
@@ -15,6 +15,24 @@ export type BlogStory = {
   source: string;
 };
 
+function toDetail(s: BlogStory): DetailItem {
+  const isLocal = s.url.startsWith('/');
+  return {
+    id: s.id,
+    title: s.title,
+    kicker: `${s.category} · ${s.source}`,
+    dateLabel: s.date,
+    photos: [s.image],
+    body: s.excerpt,
+    ctas: [
+      isLocal
+        ? { href: s.url, label: 'Read full article', variant: 'navy' }
+        : { href: s.url, label: `Read on ${s.source}`, external: true, variant: 'navy' },
+    ],
+    sharePath: isLocal ? s.url : '/blog',
+  };
+}
+
 const CATEGORY_STYLES: Record<string, string> = {
   Humanitarian: 'bg-orange-100 text-orange-700',
   Vision: 'bg-blue-100 text-blue-700',
@@ -24,11 +42,15 @@ const CATEGORY_STYLES: Record<string, string> = {
   Youth: 'bg-purple-100 text-purple-700',
   'Childhood Cancer': 'bg-pink-100 text-pink-700',
   Diabetes: 'bg-cyan-100 text-cyan-700',
+  Education: 'bg-indigo-100 text-indigo-700',
+  Women: 'bg-rose-100 text-rose-700',
+  'Travel News': 'bg-sky-100 text-sky-700',
 };
 
 export function BlogExplorer({ stories }: { stories: BlogStory[] }) {
   const [query, setQuery] = useState('');
   const [cause, setCause] = useState('all');
+  const [open, setOpen] = useState<DetailItem | null>(null);
 
   const causes = useMemo(
     () => Array.from(new Set(stories.map((s) => s.category))).sort(),
@@ -100,15 +122,10 @@ export function BlogExplorer({ stories }: { stories: BlogStory[] }) {
           ) : (
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-7">
               {filtered.map((s) => (
-                <ShareCardTrigger
+                <button
                   key={s.id}
-                  title={s.title}
-                  text={s.excerpt}
-                  url={s.url}
-                  image={s.image}
-                  meta={`${s.date} · ${s.source}`}
-                  href={s.url}
-                  hrefLabel={/^https?:/i.test(s.url) ? 'Read full article' : 'Read more'}
+                  type="button"
+                  onClick={() => setOpen(toDetail(s))}
                   className="group text-left w-full bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col hover:shadow-md transition-shadow"
                 >
                   <div className="relative">
@@ -134,22 +151,25 @@ export function BlogExplorer({ stories }: { stories: BlogStory[] }) {
                       </span>
                       <span className="text-xs text-gray-500">{s.date}</span>
                     </div>
-                    <h3 className="font-bold text-lg text-navy-800 mb-2 group-hover:text-brand-600">
+                    <h3 className="font-bold text-lg text-navy-800 mb-2 group-hover:text-brand-600 transition-colors">
                       {s.title}
                     </h3>
                     <p className="text-sm text-gray-600 line-clamp-3 mb-5">
                       {s.excerpt}
                     </p>
-                    <div className="mt-auto inline-flex items-center gap-1.5 text-sm font-semibold text-navy-800 group-hover:text-brand-600">
-                      View &amp; share <ExternalLink size={14} aria-hidden />
-                    </div>
+                    <span className="mt-auto inline-flex items-center gap-1.5 text-sm font-semibold text-navy-800 group-hover:text-brand-600">
+                      View details
+                      <ExternalLink size={14} aria-hidden />
+                    </span>
                   </div>
-                </ShareCardTrigger>
+                </button>
               ))}
             </div>
           )}
         </div>
       </section>
+
+      <DetailModal item={open} onClose={() => setOpen(null)} />
     </>
   );
 }

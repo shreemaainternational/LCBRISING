@@ -1,10 +1,11 @@
 'use client';
 
-import { Fragment, useState, useTransition } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Pencil, Trash2, X, Loader2, Save, AlertCircle } from 'lucide-react';
+import { Pencil, Trash2, X, Loader2, Save, AlertCircle, ArrowRightLeft } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { createClient } from '@/lib/supabase/client';
+import { TransferDialog } from '@/components/admin/TransferDialog';
 
 export type MemberRow = {
   id: string;
@@ -50,6 +51,8 @@ export function MembersTable({ members, clubs, zones = [], regions = [] }: {
   const router = useRouter();
   const [editing, setEditing] = useState<MemberRow | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [movingId, setMovingId] = useState<string | null>(null);
+  const [transfer, setTransfer] = useState<{ members: MemberRow[]; clubId: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [regionFilter, setRegionFilter] = useState<string>('all');
   const [zoneFilter, setZoneFilter] = useState<string>('all');
@@ -65,6 +68,92 @@ export function MembersTable({ members, clubs, zones = [], regions = [] }: {
   const byZone = new Map<string, number>();
   const byClub = new Map<string, number>();
   let unassignedCount = 0;
+  /** Moving to a club opens the transfer flow (preview, reason, history);
+   *  only "Unassigned" is applied directly, after a confirmation. */
+  function moveMember(m: MemberRow, clubId: string) {
+    if ((m.club_id ?? '') === clubId) return;
+    if (clubId) { setTransfer({ members: [m], clubId }); return; }
+    if (!window.confirm(`Remove "${m.name ?? m.email ?? 'this member'}" from their club? They will have no current club.`)) return;
+    setError(null);
+    setMovingId(m.id);
+    start(async () => {
+      try {
+        const res = await fetch(`/api/crm/members/${m.id}`, {
+          method: 'PATCH', headers: await authHeaders(), body: JSON.stringify({ club_id: clubId || null }),
+        });
+        if (!res.ok) { const j = await res.json().catch(() => ({})); setError(typeof j.error === 'string' ? j.error : `Move failed (${res.status})`); return; }
+        router.refresh();
+      } catch { setError('Network error while moving.'); }
+      finally { setMovingId(null); }
+    });
+  }
+
+  // Row selection for bulk actions. Held as a Set of member ids.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const allIds = useMemo(() => members.map((m) => m.id), [members]);
+  // Prune ids that no longer exist (e.g. after a refresh) during render so the
+  // count stays honest without a state-syncing effect.
+  const selectedLive = useMemo(() => {
+    const live = new Set(allIds);
+    const next = new Set<string>();
+    for (const id of selected) if (live.has(id)) next.add(id);
+    return next;
+  }, [selected, allIds]);
+  const allSelected = selectedLive.size > 0 && selectedLive.size === allIds.length;
+  const someSelected = selectedLive.size > 0 && selectedLive.size < allIds.length;
+
+  // Reflect the "some but not all" state on the header checkbox.
+  const headerRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (headerRef.current) headerRef.current.indeterminate = someSelected;
+  }, [someSelected]);
+
+  function toggleOne(id: string) {
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id); else n.add(id);
+      return n;
+    });
+  }
+
+  function toggleAll() {
+    setSelected((s) => (s.size === allIds.length ? new Set() : new Set(allIds)));
+  }
+
+  function toggleGroup(ids: string[]) {
+    setSelected((s) => {
+      const n = new Set(s);
+      const allIn = ids.every((id) => n.has(id));
+      for (const id of ids) { if (allIn) n.delete(id); else n.add(id); }
+      return n;
+    });
+  }
+
+  function removeSelected() {
+    if (selectedLive.size === 0) return;
+    const ids = Array.from(selectedLive);
+    if (!window.confirm(`Remove ${ids.length} selected member${ids.length === 1 ? '' : 's'} from the roster? This can be restored by an admin.`)) return;
+    setError(null);
+    start(async () => {
+      try {
+        const headers = await authHeaders();
+        const results = await Promise.allSettled(
+          ids.map((id) => fetch(`/api/crm/members/${id}`, { method: 'DELETE', headers })),
+        );
+        const failed = results.filter(
+          (r) => r.status === 'rejected' || (r.status === 'fulfilled' && !r.value.ok),
+        ).length;
+        if (failed) setError(`${failed} of ${ids.length} deletion${ids.length === 1 ? '' : 's'} failed. The rest were removed.`);
+        setSelected(new Set());
+        router.refresh();
+      } catch {
+        setError('Network error while deleting the selected members.');
+      }
+    });
+  }
+
+  // Group the roster club-wise: one section per club (alphabetical), with
+  // members who have no club last under "Unassigned".
   for (const m of members) {
     const c = clubOf(m);
     if (!m.club_id || !c) unassignedCount++;
@@ -172,11 +261,53 @@ export function MembersTable({ members, clubs, zones = [], regions = [] }: {
             : `Showing ${shownCount} member${shownCount === 1 ? '' : 's'}.`}
         </span>
       </div>
+      {selectedLive.size > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-navy-100 bg-navy-50/70 px-3 py-2">
+          <span className="text-sm font-medium text-navy-800">
+            {selectedLive.size} selected
+          </span>
+          <button
+            type="button"
+            onClick={() => setTransfer({ members: members.filter((m) => selectedLive.has(m.id)), clubId: '' })}
+            disabled={pending}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-navy-200 bg-white text-navy-800 text-xs font-semibold hover:bg-navy-50 disabled:opacity-60"
+          >
+            <ArrowRightLeft size={13} /> Transfer selected
+          </button>
+          <button
+            type="button"
+            onClick={removeSelected}
+            disabled={pending}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-red-200 bg-white text-red-700 text-xs font-semibold hover:bg-red-50 disabled:opacity-60"
+          >
+            {pending ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+            Delete selected
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelected(new Set())}
+            disabled={pending}
+            className="text-xs text-gray-600 hover:text-gray-900 hover:underline disabled:opacity-60"
+          >
+            Clear selection
+          </button>
+        </div>
+      )}
 
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-gray-50">
             <tr>
+              <th className="p-3 w-10">
+                <input
+                  ref={headerRef}
+                  type="checkbox"
+                  aria-label="Select all members"
+                  checked={allSelected}
+                  onChange={toggleAll}
+                  className="h-4 w-4 rounded border-gray-300 accent-navy-700 cursor-pointer align-middle"
+                />
+              </th>
               <th className="text-left p-3">Name</th>
               <th className="text-left p-3">Member #</th>
               <th className="text-left p-3">Email</th>
@@ -191,12 +322,36 @@ export function MembersTable({ members, clubs, zones = [], regions = [] }: {
             {visibleGroups.map(([clubName, rows]) => (
               <Fragment key={clubName}>
                 <tr className="bg-navy-50/70 border-t">
+                  <td className="px-3 py-2">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select all members in ${clubName}`}
+                      checked={rows.every((r) => selectedLive.has(r.id))}
+                      ref={(el) => {
+                        if (el) {
+                          const sel = rows.filter((r) => selectedLive.has(r.id)).length;
+                          el.indeterminate = sel > 0 && sel < rows.length;
+                        }
+                      }}
+                      onChange={() => toggleGroup(rows.map((r) => r.id))}
+                      className="h-4 w-4 rounded border-gray-300 accent-navy-700 cursor-pointer align-middle"
+                    />
+                  </td>
                   <td colSpan={8} className="px-3 py-2 text-xs font-semibold text-navy-800 uppercase tracking-wide">
                     {clubName} · {rows.length} member{rows.length === 1 ? '' : 's'}
                   </td>
                 </tr>
                 {rows.map((m) => (
-                  <tr key={m.id} className="border-t">
+                  <tr key={m.id} className={`border-t ${selectedLive.has(m.id) ? 'bg-navy-50/40' : ''}`}>
+                    <td className="p-3">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${m.name ?? m.email ?? 'member'}`}
+                        checked={selectedLive.has(m.id)}
+                        onChange={() => toggleOne(m.id)}
+                        className="h-4 w-4 rounded border-gray-300 accent-navy-700 cursor-pointer align-middle"
+                      />
+                    </td>
                     <td className="p-3 font-medium">{m.name ?? '—'}</td>
                     <td className="p-3 text-gray-600">{m.lions_member_id ?? '—'}</td>
                     <td className="p-3">{m.email ?? '—'}</td>
@@ -206,6 +361,18 @@ export function MembersTable({ members, clubs, zones = [], regions = [] }: {
                     <td className="p-3 text-gray-500">{m.joined_at ?? '—'}</td>
                     <td className="p-3">
                       <div className="flex items-center justify-end gap-1.5">
+                        <select
+                          value={m.club_id ?? ''}
+                          onChange={(e) => moveMember(m, e.target.value)}
+                          disabled={pending && movingId === m.id}
+                          title="Move to another club"
+                          aria-label="Move member to club"
+                          className="max-w-[9rem] px-2 py-1.5 rounded-md border border-gray-200 text-xs bg-white text-gray-700 disabled:opacity-60"
+                        >
+                          <option value="">Unassigned</option>
+                          {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                        {pending && movingId === m.id && <Loader2 size={13} className="animate-spin text-gray-400" />}
                         <button
                           type="button"
                           onClick={() => { setError(null); setEditing(m); }}
@@ -233,6 +400,16 @@ export function MembersTable({ members, clubs, zones = [], regions = [] }: {
           </tbody>
         </table>
       </div>
+
+      {transfer && (
+        <TransferDialog
+          members={transfer.members.map((m) => ({ id: m.id, name: m.name ?? m.email }))}
+          clubs={clubs}
+          initialClubId={transfer.clubId}
+          onClose={() => setTransfer(null)}
+          onDone={() => { setSelected(new Set()); router.refresh(); }}
+        />
+      )}
 
       {editing && (
         <EditMemberModal
@@ -284,7 +461,6 @@ function EditMemberModal({
       status: form.status,
       phone: form.phone.trim() || null,
       whatsapp: form.whatsapp.trim() || null,
-      club_id: form.club_id || null,
       birthday: form.birthday || null,
       lions_member_id: form.lions_member_id.trim() || null,
     };
@@ -358,7 +534,9 @@ function EditMemberModal({
           </label>
           <label className="block">
             <span className={labelCls}>Club</span>
-            <select className={inputCls} value={form.club_id} onChange={(e) => set('club_id', e.target.value)}>
+            {/* Club changes go through the Transfer flow (preview, reason,
+                assignment history) — use the club selector on the row. */}
+            <select className={inputCls} value={form.club_id} disabled title="Use the club selector on the member's row to transfer">
               <option value="">—</option>
               {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>

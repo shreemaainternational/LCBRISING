@@ -1,7 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server';
 import {
   ShieldCheck, Users, CalendarCheck, CalendarDays,
-  HeartHandshake, Megaphone, GraduationCap, Sparkles,
+  HeartHandshake, Megaphone, GraduationCap, Sparkles, Images,
 } from 'lucide-react';
 import {
   Card, CardHeading, LeadershipStrip, StatTile, RowCard, IconAction, roleLabel,
@@ -33,7 +33,7 @@ export default async function MobileHome() {
     db.from('members').select('*', { count: 'exact', head: true }).is('deleted_at', null),
     db.from('activities').select('*', { count: 'exact', head: true }),
     db.from('officers')
-      .select('role, notes, source_id, member:members(name, avatar_url)')
+      .select('role, notes, source_id, member:members!officers_member_id_fkey(name, avatar_url)')
       .eq('scope_kind', 'district')
       .eq('status', 'active'),
     db.from('districts').select('governor_name, cabinet_secretary_name, cabinet_treasurer_name, updated_at').limit(1).maybeSingle(),
@@ -136,6 +136,7 @@ export default async function MobileHome() {
           <IconAction icon={HeartHandshake} label="Service Activities" href="/m/activities" />
           <IconAction icon={CalendarDays} label="Programs" href="/m/events" />
           <IconAction icon={Megaphone} label="Member Stories" href="/blog" />
+          <IconAction icon={Images} label="Photo Gallery" href="/m/gallery" />
         </div>
       </Card>
 
