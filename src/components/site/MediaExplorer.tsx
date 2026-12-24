@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Search, Calendar, Newspaper, Globe, Tv, ExternalLink } from 'lucide-react';
+import { Search, Calendar, Newspaper, Globe, Tv, Share2, ExternalLink } from 'lucide-react';
 import { DetailModal, type DetailItem } from '@/components/site/DetailModal';
 
 export type MediaItem = {
@@ -101,7 +101,7 @@ export function MediaExplorer({ items }: { items: MediaItem[] }) {
                     key={m.id}
                     type="button"
                     onClick={() => setOpen(toDetail(m))}
-                    className="text-left bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col group hover:shadow-md transition-shadow"
+                    className="group text-left w-full bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col hover:shadow-md transition-shadow"
                   >
                     <div className="relative">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -127,6 +127,9 @@ export function MediaExplorer({ items }: { items: MediaItem[] }) {
                       <h3 className="font-bold text-lg text-navy-800 group-hover:text-brand-600 transition-colors">
                         {m.title}
                       </h3>
+                      <div className="mt-auto pt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-navy-800 group-hover:text-brand-600">
+                        View &amp; share <Share2 size={14} />
+                      </div>
                     </div>
                   </button>
                 );

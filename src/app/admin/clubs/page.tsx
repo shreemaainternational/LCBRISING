@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { createClient, createAdminClient } from '@/lib/supabase/server';
 import { requireAdminPage } from '@/lib/auth';
 import { QuickAddCard } from '@/components/admin/QuickAddCard';
+import { BulkClubUpload } from '@/components/admin/BulkClubUpload';
 import { EmptyState } from '@/components/admin/EmptyState';
 import { ClubsTable } from '@/components/admin/ClubsTable';
 import { clubsPreset } from '@/components/admin/quick-add-presets';
@@ -12,8 +13,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function ClubsPage() {
   await requireAdminPage();
-  // Read via the service-role client (this page is gated by the admin layout)
-  // so member counts survive databases where the `members` RLS policy recurses.
+  // Read via the service-role client so member counts bypass recursive RLS.
   const supa = process.env.SUPABASE_SERVICE_ROLE_KEY ? createAdminClient() : await createClient();
   const [{ data: clubs }, { data: districts }, { data: zones }, { data: regions }, { data: members }] = await Promise.all([
     supa.from('clubs').select('id, name, district, city, state, charter_date, club_number, district_id, zone_id, region_id')
@@ -39,6 +39,10 @@ export default async function ClubsPage() {
           <p className="text-gray-600">All Lions clubs in the federation. Click a club to drill into officers and members.</p>
         </div>
         <QuickAddCard title="Club" {...preset} />
+      </div>
+
+      <div className="mb-6">
+        <BulkClubUpload />
       </div>
 
       {!clubs?.length ? (

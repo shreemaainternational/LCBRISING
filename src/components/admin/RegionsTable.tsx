@@ -15,6 +15,7 @@ export type RegionRow = {
   district_id: string;
   district_code: string | null;
   zone_count: number;
+  club_count: number;
 };
 
 type DistrictOption = { id: string; code: string; name: string };
@@ -42,6 +43,7 @@ export function RegionsTable({ regions, districts }: { regions: RegionRow[]; dis
             <th className="text-left p-3">District</th>
             <th className="text-left p-3">Chairperson</th>
             <th className="text-right p-3">Zones</th>
+            <th className="text-right p-3">Clubs</th>
             <th className="text-right p-3">Actions</th>
           </tr>
         </thead>
@@ -55,6 +57,7 @@ export function RegionsTable({ regions, districts }: { regions: RegionRow[]; dis
               <td className="p-3 text-gray-600">{r.district_code ?? '—'}</td>
               <td className="p-3">{r.chairperson_name ?? '—'}</td>
               <td className="p-3 text-right">{r.zone_count}</td>
+              <td className="p-3 text-right">{r.club_count}</td>
               <td className="p-3">
                 <div className="flex items-center justify-end gap-1.5">
                   <button

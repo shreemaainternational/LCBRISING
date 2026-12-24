@@ -5,6 +5,7 @@ import { AlertCircle, ArrowRight, Heart, Target } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/env';
 import { PageHero, PAGE_HERO_BG } from '@/components/site/PageHero';
+import { ShareCampaignButton } from '@/components/site/CampaignShare';
 import { formatINR, formatINRShort } from '@/lib/utils';
 import { loadCampaignTotals } from '@/lib/campaign-totals';
 import { CampaignsGrid } from './CampaignsGrid';
@@ -212,6 +213,7 @@ function FeaturedCampaign({ campaign, raised }: { campaign: Campaign; raised: nu
             >
               <Heart size={16} className="mr-1" aria-hidden /> Donate
             </Link>
+            <ShareCampaignButton campaign={campaign} raised={raised} />
             <Link
               href={`/campaigns/${campaign.slug}`}
               className="btn-navy inline-flex h-12 px-6 rounded-md items-center"

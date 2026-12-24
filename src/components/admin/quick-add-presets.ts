@@ -11,6 +11,7 @@ interface PresetOptions {
   clubs?: { id: string; name: string }[];
   members?: { id: string; name: string; email: string }[];
   districts?: { id: string; code: string; name: string }[];
+  regions?: { id: string; code: string; name: string }[];
   /** Pre-select a club in the members form (e.g. when adding within a club). */
   clubId?: string;
 }
@@ -141,6 +142,9 @@ export function zonesPreset(o: PresetOptions = {}): Omit<QuickAddCardProps, 'tit
         placeholder,
         defaultValue: districtOptions[0]?.value ?? '',
         options: districtOptions },
+      { name: 'region_id', label: 'Region', type: 'select',
+        placeholder: '— optional region —',
+        options: (o.regions ?? []).map((r) => ({ value: r.id, label: `${r.code} — ${r.name}` })) },
       { name: 'zone_chairperson_name', label: 'Zone Chairperson', type: 'text' },
     ],
   };

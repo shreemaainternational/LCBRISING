@@ -117,7 +117,7 @@ export function BlogExplorer({ stories }: { stories: BlogStory[] }) {
                   key={s.id}
                   type="button"
                   onClick={() => setOpen(toDetail(s))}
-                  className="text-left bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col group hover:shadow-md transition-shadow"
+                  className="group text-left w-full bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col hover:shadow-md transition-shadow"
                 >
                   <div className="relative">
                     {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import * as XLSX from 'xlsx';
 import { requirePermission, isGuardFailure } from '@/lib/rbac';
 import { runSyncJob, type SyncEntity } from '@/lib/sync';
 
 export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 /** True when the upload is an Excel workbook (by extension or ZIP magic bytes). */
 function isExcel(file: File, head: Uint8Array): boolean {
@@ -12,22 +14,6 @@ function isExcel(file: File, head: Uint8Array): boolean {
   if (head[0] === 0x50 && head[1] === 0x4b) return true;
   if (head[0] === 0xd0 && head[1] === 0xcf) return true;
   return false;
-}
-
-/**
- * Convert the first worksheet of an Excel workbook to CSV text. Reading a
- * binary .xlsx with File.text() yields garbage full of NUL bytes (which then
- * breaks the downstream jsonb insert), so Excel uploads must be decoded with
- * a real parser before they reach the CSV adapters.
- */
-async function excelToCsv(file: File): Promise<string> {
-  const XLSX = await import('xlsx');
-  const buf = await file.arrayBuffer();
-  const wb = XLSX.read(buf, { type: 'array' });
-  const sheetName = wb.SheetNames[0];
-  const ws = sheetName ? wb.Sheets[sheetName] : undefined;
-  if (!ws) return '';
-  return XLSX.utils.sheet_to_csv(ws, { blankrows: false });
 }
 
 const ALLOWED: SyncEntity[] = [
@@ -41,10 +27,32 @@ const ALLOWED: SyncEntity[] = [
   'events',
 ];
 
+/** Postgres text/jsonb cannot store NUL (U+0000); strip it (plus other
+ *  non-tab/newline control chars) so a stray byte never surfaces as
+ *  "unsupported Unicode escape sequence". */
+function sanitize(text: string): string {
+  return text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+}
+
+/** True when the workbook is a Lions International "Member Contact Information"
+ *  export (banner sheet or a "Contact Member ID" header). */
+function isLionsMemberExport(wb: XLSX.WorkBook): boolean {
+  if (wb.SheetNames.some((n) => /member contact information/i.test(n))) return true;
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  if (!ws) return false;
+  const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, blankrows: false, raw: true });
+  for (let i = 0; i < Math.min(rows.length, 25); i++) {
+    for (const c of rows[i] ?? []) {
+      if (String(c ?? '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'contactmemberid') return true;
+    }
+  }
+  return false;
+}
+
 /**
  * multipart/form-data upload:
- *   field `entity` — 'members' | 'clubs'
- *   field `file`   — the CSV file
+ *   field `entity` — 'members' | 'clubs' | …
+ *   field `file`   — a CSV (or a generic Excel sheet, which is converted to CSV)
  *
  * RBAC: requires `sync.trigger`.
  */
@@ -66,17 +74,42 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'file_too_large' }, { status: 413 });
   }
 
-  // Decode the upload: Excel workbooks are parsed to CSV, plain CSV is read
-  // as text. We sniff the leading bytes so a mislabelled upload still works.
-  const bytes = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  const buf = Buffer.from(await file.arrayBuffer());
   let csv: string;
-  try {
-    csv = isExcel(file, bytes) ? await excelToCsv(file) : await file.text();
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'could not read file';
-    return NextResponse.json({ error: 'file_unreadable', message }, { status: 400 });
+  if (isExcel(file, new Uint8Array(buf.subarray(0, 8)))) {
+    let wb: XLSX.WorkBook;
+    try {
+      wb = XLSX.read(buf, { type: 'buffer', cellDates: true });
+    } catch {
+      return NextResponse.json(
+        { error: 'unreadable_excel', message: 'Could not read this Excel file. Re-save it as .xlsx or export a plain .csv and try again.' },
+        { status: 400 },
+      );
+    }
+    // A Lions "Member Contact Information" export has a banner + grouped layout
+    // and Lions-specific columns this generic CSV importer cannot map. Point the
+    // admin at the purpose-built importer that reads it directly.
+    if (isLionsMemberExport(wb)) {
+      return NextResponse.json(
+        {
+          error: 'lions_export_detected',
+          message:
+            'This is a Lions International "Member Contact Information" export. Import it under ' +
+            'Members → "Bulk upload (Excel)" instead — it reads this format directly, creates the club ' +
+            'from the Account Name, links every member, and can place the club under a Region/Zone.',
+        },
+        { status: 400 },
+      );
+    }
+    // Generic Excel → convert the first sheet to CSV and continue.
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    if (!ws) return NextResponse.json({ error: 'empty_workbook', message: 'The Excel file has no sheets.' }, { status: 400 });
+    csv = XLSX.utils.sheet_to_csv(ws, { blankrows: false });
+  } else {
+    csv = buf.toString('utf8');
   }
 
+  csv = sanitize(csv);
   try {
     const { logId, result } = await runSyncJob({
       source: 'csv',

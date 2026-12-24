@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured, env } from '@/lib/env';
@@ -10,6 +9,7 @@ import { collectActivityPhotos } from '@/lib/activity-media';
 import { CauseActivities, type CauseActivity } from '@/components/site/CauseActivities';
 import { getServiceActivityById } from '@/lib/master-calendar';
 import { MasterItemDetail } from '@/components/site/MasterItemDetail';
+import { ActivityDetail, generateActivityMetadata } from './ActivityDetail';
 
 export const revalidate = 300;
 
@@ -27,12 +27,7 @@ export async function generateMetadata({
   const cause = getCause(slug);
   if (!cause) {
     const activity = await getServiceActivityById(slug);
-    if (!activity) return { title: 'Not found' };
-    return {
-      title: activity.title,
-      description: activity.description ?? `${activity.title} — a Lions Club of Baroda Rising Star service activity.`,
-      alternates: { canonical: `/activities/${activity.source_id}` },
-    };
+    return generateActivityMetadata(slug, activity);
   }
   const title = `${cause.title} Activities`;
   const description = `${cause.title} service activities by Lions Club of Baroda Rising Star — ${cause.tagline}.`;
@@ -111,8 +106,8 @@ export default async function CauseActivitiesPage({
   // have two differently-named dynamic segments at the same path level.
   if (!cause) {
     const activity = await getServiceActivityById(slug);
-    if (!activity) notFound();
-    return <MasterItemDetail item={activity} />;
+    if (activity) return <MasterItemDetail item={activity} />;
+    return <ActivityDetail id={slug} />;
   }
 
   const activities = await loadActivities(cause);

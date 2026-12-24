@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, Heart, Target, Users, Clock, HandCoins, HeartHandshake } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured, env } from '@/lib/env';
-import { formatINR, formatDate } from '@/lib/utils';
+import { formatINR, formatINRShort, formatDate } from '@/lib/utils';
 import { loadCampaignTotals } from '@/lib/campaign-totals';
 import { ShareBar } from '@/components/site/ShareBar';
 
@@ -125,8 +125,13 @@ export async function generateMetadata({
   const { slug } = await params;
   const campaign = await getCampaign(slug);
   if (!campaign) return { title: 'Campaign not found' };
-  const url = `${env.NEXT_PUBLIC_SITE_URL}/campaigns/${campaign.slug}`;
-  const description = campaign.tagline ?? campaign.description ?? undefined;
+  const raised = await getRaised(campaign.slug);
+  const goal = Number(campaign.goal_amount);
+  const pct = goal > 0 ? Math.round((raised / goal) * 100) : 0;
+  const summary = campaign.description ?? campaign.tagline ?? 'A Lions Club Baroda Rising Star campaign.';
+  const description = `${summary} — ${formatINRShort(raised)} raised of ${formatINRShort(goal)} goal (${pct}%).${campaign.impact_metric ? ` ${campaign.impact_metric}.` : ''}`;
+  const image = campaign.hero_image || 'https://images.unsplash.com/photo-1488521787991-ed7bbaae773c?auto=format&fit=crop&w=1200&q=70';
+  const url = `${env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, '')}/campaigns/${campaign.slug}`;
   return {
     title: campaign.title,
     description,
@@ -136,7 +141,13 @@ export async function generateMetadata({
       description,
       type: 'website',
       url,
-      images: campaign.hero_image ? [{ url: campaign.hero_image }] : undefined,
+      images: [{ url: image, width: 1200, height: 630, alt: campaign.title }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: campaign.title,
+      description,
+      images: [image],
     },
   };
 }

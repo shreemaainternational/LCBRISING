@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient, createAdminClient } from '@/lib/supabase/server';
+import { describeSupabaseError } from '@/lib/supabase/errors';
 import { requirePermission, isGuardFailure } from '@/lib/rbac';
 import { districtSchema } from '@/lib/validation/schemas';
 import { writeAudit } from '@/lib/audit';
@@ -25,7 +26,7 @@ export async function GET() {
     .select('id, code, name, governor_name, lions_year, multiple_district_id, created_at')
     .is('deleted_at', null)
     .order('code');
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ error: describeSupabaseError(error.message) }, { status: 500 });
   return NextResponse.json({ districts: data ?? [] });
 }
 
