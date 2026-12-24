@@ -4,6 +4,18 @@ import { useRouter } from 'next/navigation';
 import type { ReportCatalogEntry } from '@/lib/reports';
 import { FileText, Presentation, Loader2, CheckCircle2, AlertCircle, Download } from 'lucide-react';
 
+/** Triggers a same-tab browser download for a generated report — the
+ *  route already sends Content-Disposition: attachment, so this just
+ *  needs to navigate an anchor rather than open a new tab. */
+function downloadReport(id: string) {
+  const a = document.createElement('a');
+  a.href = `/api/reports/${id}/download`;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 type Scope = 'month' | 'quarter' | 'half' | 'year';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -27,7 +39,7 @@ export function GenerateReportForm({ catalog, initialType }: Props) {
   const [result, setResult] = useState<{
     ok: boolean;
     message: string;
-    artifacts?: { id: string; format: string; filename: string }[];
+    artifacts?: { id: string; format: string }[];
   } | null>(null);
 
   const groups = useMemo(() => {
@@ -63,7 +75,11 @@ export function GenerateReportForm({ catalog, initialType }: Props) {
         setResult({ ok: false, message: j.error ?? 'Generation failed.' });
         return;
       }
-      setResult({ ok: true, message: `Generated ${j.count} artifact(s).`, artifacts: j.artifacts });
+      const artifacts: { id: string; format: string }[] = j.artifacts ?? [];
+      setResult({ ok: true, message: `Generated ${j.count} artifact(s).`, artifacts });
+      // Auto-download each file. A short stagger keeps browsers from
+      // treating a burst of same-tick downloads as one to block.
+      artifacts.forEach((a, i) => setTimeout(() => downloadReport(a.id), i * 400));
       router.refresh();
     });
   }
@@ -248,19 +264,24 @@ export function GenerateReportForm({ catalog, initialType }: Props) {
             {result.message}
           </span>
         )}
-        {result?.ok && result.artifacts?.map((a) => (
-          <a
+        {result?.artifacts?.map((a) => (
+          <button
             key={a.id}
-            href={`/api/reports/${a.id}/download`}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-white font-medium text-sm ${
-              a.format === 'pptx' ? 'bg-orange-600 hover:bg-orange-700' : 'bg-red-600 hover:bg-red-700'
-            }`}
+            type="button"
+            onClick={() => downloadReport(a.id)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-amber-300 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100"
           >
-            <Download size={15} />
-            Download {a.format === 'pptx' ? 'PowerPoint' : 'PDF'}
-          </a>
+            <Download size={13} /> Download {a.format.toUpperCase()}
+          </button>
         ))}
       </div>
+      {!!result?.artifacts?.length && (
+        <p className="text-xs text-gray-500">
+          Downloads start automatically (A4 portrait PDF). If your browser blocked
+          it, use the button{result.artifacts.length > 1 ? 's' : ''} above — the files
+          are also saved under Reports → Recent Reports.
+        </p>
+      )}
     </div>
   );
 }

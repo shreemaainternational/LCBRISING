@@ -84,7 +84,7 @@ export async function POST(req: Request) {
 
   const db = createAdminClient();
   const ids: string[] = [];
-  const artifacts: { id: string; format: string; filename: string }[] = [];
+  const artifacts: { id: string; format: string }[] = [];
   for (const r of rendered) {
     const path = `reports/${doc.type}/${period.lionsYear}/${r.filename}`;
     let downloadUrl: string | null = null;
@@ -120,7 +120,7 @@ export async function POST(req: Request) {
 
     if (!error && data?.id) {
       ids.push(data.id as string);
-      artifacts.push({ id: data.id as string, format: r.format, filename: r.filename });
+      artifacts.push({ id: data.id as string, format: r.format });
     }
   }
 

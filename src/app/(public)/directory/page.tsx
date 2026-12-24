@@ -1,246 +1,232 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
-import {
-  Crown, ShieldCheck, Building2, MapPin, Phone, Mail, MessageCircle, Users,
-} from 'lucide-react';
-import { getCurrentMember } from '@/lib/auth';
-import { createAdminClient } from '@/lib/supabase/server';
-import { PageHero } from '@/components/site/PageHero';
-import { Card, CardContent } from '@/components/ui/card';
-import { LogoutButton } from '@/components/admin/LogoutButton';
+import Link from 'next/link';
+import { Phone, Mail, MessageCircle, Building2, Users, BookUser, Search } from 'lucide-react';
+import { createClient, createAdminClient } from '@/lib/supabase/server';
+import { isSupabaseConfigured } from '@/lib/env';
+import { PageHero, PAGE_HERO_BG } from '@/components/site/PageHero';
+import { humanizeRole } from '@/components/site/OrgHierarchy';
+import { ClubDirectory } from '@/components/site/ClubDirectory';
+import { loadDirectoryClubs } from '@/lib/member-directory';
 
-export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Member Directory',
-  robots: { index: false, follow: false },
+  description:
+    'Club-wise member directory for Lions Club of Baroda Rising Star and District 3232 F1 — every chartered club with its zone, region and district, plus cabinet and club officers.',
   alternates: { canonical: '/directory' },
 };
+
+export const revalidate = 300;
+
+type ClubRow = { id: string; name: string };
 
 type OfficerRow = {
   id: string;
   role: string;
-  members: { name?: string; email?: string; phone?: string } | null;
+  scope_kind: string;
+  scope_id: string | null;
+  member: { name: string; email: string | null; phone: string | null; whatsapp: string | null; avatar_url: string | null } | null;
 };
 
-/**
- * Member-only directory of district leadership, cabinet officers and clubs.
- * Gated by the same member login used by /admin and /m — signed-out
- * visitors are bounced to /login and returned here afterwards.
- */
-export default async function DirectoryPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string }>;
-}) {
-  const member = await getCurrentMember();
-  if (!member) redirect('/login?redirectTo=/directory');
+type Officer = {
+  id: string;
+  role: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  avatar: string | null;
+};
 
-  const { q = '' } = await searchParams;
-  const db = createAdminClient();
+async function loadDirectory(): Promise<{
+  districtLabel: string;
+  clubs: ClubRow[];
+  districtOfficers: Officer[];
+  clubOfficers: Map<string, Officer[]>;
+}> {
+  const empty = { districtLabel: 'District 3232 F1', clubs: [], districtOfficers: [], clubOfficers: new Map<string, Officer[]>() };
+  if (!isSupabaseConfigured()) return empty;
 
-  const [{ data: district }, { data: clubs }, { data: officers }] = await Promise.all([
-    db
-      .from('districts')
-      .select('id, code, name, governor_name, cabinet_secretary_name, cabinet_treasurer_name')
-      .is('deleted_at', null)
-      .order('code')
-      .limit(1)
-      .maybeSingle(),
-    db
-      .from('clubs')
-      .select('id, name, club_number, city, latitude, longitude')
-      .is('deleted_at', null)
-      .order('name'),
-    db
-      .from('club_officers')
-      .select('id, role, status, members(name, email, phone)')
-      .eq('status', 'active')
-      .order('role'),
+  try {
+    // Service-role client bypasses RLS on the hierarchy/officer tables (same
+    // approach as OrgHierarchy on the About page) so the directory shows real
+    // data even though these tables are normally member/admin-only.
+    const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? createAdminClient() : await createClient();
+
+    const [{ data: district }, { data: clubs }, { data: officers }] = await Promise.all([
+      db.from('districts').select('code, name').is('deleted_at', null).order('code').limit(1).maybeSingle(),
+      db.from('clubs').select('id, name').is('deleted_at', null).order('name'),
+      db
+        .from('officers')
+        .select('id, role, scope_kind, scope_id, member:members!officers_member_id_fkey(name, email, phone, whatsapp, avatar_url)')
+        .in('scope_kind', ['district', 'club'])
+        .eq('status', 'active'),
+    ]);
+
+    const districtLabel = district ? `District ${district.code}${district.name ? ` · ${district.name}` : ''}` : empty.districtLabel;
+
+    const toOfficer = (o: OfficerRow): Officer | null => {
+      if (!o.member) return null;
+      return {
+        id: o.id,
+        role: humanizeRole(o.role),
+        name: o.member.name,
+        email: o.member.email,
+        phone: o.member.phone,
+        whatsapp: o.member.whatsapp,
+        avatar: o.member.avatar_url,
+      };
+    };
+
+    const rows = ((officers ?? []) as unknown as OfficerRow[]);
+    const districtOfficers = rows
+      .filter((o) => o.scope_kind === 'district')
+      .map(toOfficer)
+      .filter((o): o is Officer => !!o);
+
+    const clubOfficers = new Map<string, Officer[]>();
+    for (const row of rows) {
+      if (row.scope_kind !== 'club' || !row.scope_id) continue;
+      const officer = toOfficer(row);
+      if (!officer) continue;
+      const list = clubOfficers.get(row.scope_id) ?? [];
+      list.push(officer);
+      clubOfficers.set(row.scope_id, list);
+    }
+
+    return { districtLabel, clubs: (clubs ?? []) as ClubRow[], districtOfficers, clubOfficers };
+  } catch {
+    return empty;
+  }
+}
+
+export default async function DirectoryPage() {
+  const [{ districtLabel, clubs, districtOfficers, clubOfficers }, directoryClubs] = await Promise.all([
+    loadDirectory(),
+    loadDirectoryClubs(),
   ]);
-
-  const clubList = (clubs ?? []).filter(
-    (c) => !q || c.name.toLowerCase().includes(q.toLowerCase()),
-  );
-  const officerList = (officers ?? []) as unknown as OfficerRow[];
 
   return (
     <>
       <PageHero
-        pillText="MEMBERS ONLY"
+        pillText="OUR PEOPLE"
         headline="Member Directory"
-        subtitle={`District ${district?.code ?? '3232 F1'} leadership, cabinet officers and clubs.`}
+        subtitle={`Every club of ${districtLabel}, club-wise — with its zone, region, members and officers.`}
+        backgroundImage={PAGE_HERO_BG.about}
       />
 
-      <section className="container-page py-14 md:py-16 space-y-10">
-        <div className="flex flex-wrap items-center justify-between gap-3 -mt-2">
-          <p className="text-sm text-gray-500">
-            Signed in as <strong className="text-navy-800">{member.name ?? member.email}</strong>
+      <section className="py-16 md:py-20 bg-white">
+        <div className="container-page">
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
+            <SectionHeading icon={Building2} title="Clubs" flush />
+            <Link
+              href="/directory/members"
+              className="inline-flex items-center gap-2 self-start rounded-lg border border-navy-800 px-4 py-2 text-sm font-semibold text-navy-800 hover:bg-navy-800 hover:text-white transition"
+            >
+              <Search size={15} aria-hidden /> Search all members
+            </Link>
+          </div>
+          <p className="text-gray-600 max-w-3xl mb-6">
+            Select a club to see its members. Member lists are visible to signed-in Lions; club
+            details, member counts and officers are public.
           </p>
-          <LogoutButton />
+          <ClubDirectory clubs={directoryClubs} />
         </div>
+      </section>
 
-        <div>
-          <SectionHeading icon={Crown} title="DG Team" />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <PersonCard role="District Governor" name={district?.governor_name ?? '—'} />
-            <PersonCard role="Cabinet Secretary" name={district?.cabinet_secretary_name ?? '—'} />
-            <PersonCard role="Cabinet Treasurer" name={district?.cabinet_treasurer_name ?? '—'} />
-          </div>
-        </div>
-
-        <div>
-          <SectionHeading icon={ShieldCheck} title="Cabinet Officers" />
-          {officerList.length === 0 ? (
-            <EmptyHint>No cabinet officers on file yet.</EmptyHint>
+      <section className="py-16 md:py-20 bg-gray-50">
+        <div className="container-page">
+          <SectionHeading icon={BookUser} title="District Cabinet" />
+          {districtOfficers.length === 0 ? (
+            <EmptyState>Cabinet officers will appear here once they&apos;re added to the CRM.</EmptyState>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {officerList.map((o) => (
-                <PersonCard
-                  key={o.id}
-                  role={o.role.replace(/_/g, ' ')}
-                  name={o.members?.name ?? '—'}
-                  phone={o.members?.phone}
-                  email={o.members?.email}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div>
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <SectionHeading icon={Building2} title="Clubs" bare />
-            <form action="/directory" className="w-full sm:w-64">
-              <input
-                type="search"
-                name="q"
-                defaultValue={q}
-                placeholder="Search clubs…"
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400"
-              />
-            </form>
-          </div>
-          {clubList.length === 0 ? (
-            <EmptyHint>No clubs match your search.</EmptyHint>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {clubList.map((c) => (
-                <Card key={c.id}>
-                  <CardContent className="flex items-center gap-3 p-4">
-                    <div className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-                      <Building2 size={18} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-navy-900">{c.name}</div>
-                      <div className="mt-0.5 text-xs text-gray-500">
-                        {c.club_number && <>#{c.club_number} · </>}
-                        {c.city ?? '—'}
-                      </div>
-                    </div>
-                    {c.latitude && c.longitude && (
-                      <a
-                        href={`https://www.google.com/maps?q=${c.latitude},${c.longitude}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label="Open in maps"
-                        className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-blue-50 text-blue-700"
-                      >
-                        <MapPin size={14} />
-                      </a>
-                    )}
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+            <OfficerGrid officers={districtOfficers} />
           )}
         </div>
       </section>
+
+      {[...clubOfficers.entries()].map(([clubId, officers]) => {
+        const club = clubs.find((c) => c.id === clubId);
+        return (
+          <section key={clubId} className="py-16 md:py-20 bg-white border-t border-gray-100">
+            <div className="container-page">
+              <SectionHeading icon={Users} title={`Club Officers${club ? ` — ${club.name}` : ''}`} />
+              <OfficerGrid officers={officers} />
+            </div>
+          </section>
+        );
+      })}
     </>
   );
 }
 
-function SectionHeading({
-  icon: Icon,
-  title,
-  bare = false,
-}: {
-  icon: React.ComponentType<{ size?: number; className?: string }>;
-  title: string;
-  bare?: boolean;
-}) {
+function SectionHeading({ icon: Icon, title, flush }: { icon: React.ComponentType<{ size?: number; className?: string }>; title: string; flush?: boolean }) {
   return (
-    <div className={`flex items-center gap-2 ${bare ? '' : 'mb-4'}`}>
-      <Icon size={16} className="text-brand-500" aria-hidden />
-      <h2 className="text-lg font-bold text-navy-800">{title}</h2>
+    <div className={`flex items-center gap-2 ${flush ? '' : 'mb-8'}`}>
+      <span className="w-9 h-9 rounded-full bg-navy-800 text-brand-400 flex items-center justify-center">
+        <Icon size={16} />
+      </span>
+      <h2 className="text-2xl md:text-3xl font-bold text-navy-800">{title}</h2>
     </div>
   );
 }
 
-function PersonCard({
-  role,
-  name,
-  phone,
-  email,
-}: {
-  role: string;
-  name: string;
-  phone?: string | null;
-  email?: string | null;
-}) {
-  const initial = (name || '?').charAt(0).toUpperCase();
+function EmptyState({ children }: { children: React.ReactNode }) {
   return (
-    <Card>
-      <CardContent className="flex items-center gap-3 p-4">
-        <div className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-gradient-to-br from-navy-700 to-navy-900 font-bold text-white">
-          {initial}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold text-navy-900">{name || '—'}</div>
-          <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-gray-500">
-            {role}
-          </div>
-        </div>
-        <div className="flex flex-none gap-1">
-          {phone && (
-            <a
-              href={`tel:${phone}`}
-              aria-label="Call"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"
-            >
-              <Phone size={13} />
-            </a>
-          )}
-          {phone && (
-            <a
-              href={`https://wa.me/${phone.replace(/[^\d]/g, '')}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="WhatsApp"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-green-50 text-green-700"
-            >
-              <MessageCircle size={13} />
-            </a>
-          )}
-          {email && (
-            <a
-              href={`mailto:${email}`}
-              aria-label="Email"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-blue-700"
-            >
-              <Mail size={13} />
-            </a>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+    <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">
+      {children}
+    </div>
   );
 }
 
-function EmptyHint({ children }: { children: React.ReactNode }) {
+function OfficerGrid({ officers }: { officers: Officer[] }) {
   return (
-    <div className="rounded-lg border border-gray-200 bg-gray-50 p-8 text-center text-sm text-gray-500">
-      <Users size={20} className="mx-auto mb-2 text-gray-300" />
-      {children}
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {officers.map((o) => (
+        <div key={o.id} className="rounded-2xl border border-gray-200 bg-white shadow-sm p-5">
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={
+                o.avatar ??
+                `https://ui-avatars.com/api/?name=${encodeURIComponent(o.name)}&background=172554&color=fbbf24&size=96&bold=true`
+              }
+              alt={o.name}
+              className="h-12 w-12 rounded-full object-cover ring-2 ring-brand-300 flex-shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="font-bold text-navy-800 leading-tight truncate">{o.name}</div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-brand-600 mt-0.5">{o.role}</div>
+            </div>
+          </div>
+          {(o.phone || o.whatsapp || o.email) && (
+            <div className="flex items-center gap-2 mt-4">
+              {o.phone && (
+                <a href={`tel:${o.phone}`} aria-label={`Call ${o.name}`}
+                  className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center hover:bg-emerald-100">
+                  <Phone size={14} />
+                </a>
+              )}
+              {(o.whatsapp || o.phone) && (
+                <a
+                  href={`https://wa.me/${(o.whatsapp ?? o.phone ?? '').replace(/[^\d]/g, '')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`WhatsApp ${o.name}`}
+                  className="w-9 h-9 rounded-full bg-green-50 text-green-700 flex items-center justify-center hover:bg-green-100"
+                >
+                  <MessageCircle size={14} />
+                </a>
+              )}
+              {o.email && (
+                <a href={`mailto:${o.email}`} aria-label={`Email ${o.name}`}
+                  className="w-9 h-9 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center hover:bg-blue-100">
+                  <Mail size={14} />
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
