@@ -2,6 +2,7 @@
  * District Governor portal — resolves the active DG's district and
  * rolls KPIs up across every region / zone / club in it.
  */
+import { fetchClubVolunteerLogs, totalServiceHours } from '@/lib/volunteer-hours';
 import { RECEIVED_COLUMNS, onlyReceived } from '@/lib/donations/received';
 import { redirect } from 'next/navigation';
 import { getCurrentMember } from '@/lib/auth';
@@ -113,20 +114,17 @@ export async function getDistrictKpis(districtId: string): Promise<DistrictKpis>
     db.from('members').select('*', { count: 'exact', head: true })
       .in('club_id', clubIds).is('deleted_at', null),
     db.from('activities')
-      .select('beneficiaries, amount_raised, sponsorship_amount, service_hours')
+      .select('id, beneficiaries, amount_raised, sponsorship_amount, service_hours')
       .in('club_id', clubIds),
     db.from('donations').select(`amount, ${RECEIVED_COLUMNS}`),
-    db.from('volunteer_logs').select('hours'),
+    fetchClubVolunteerLogs(db, clubIds),
   ]);
 
   const criticalClubs = (clubs ?? []).filter((c) => (c.health_score ?? 100) < 30).length;
   const fundsActivity = (acts ?? []).reduce((a, b) =>
     a + Number(b.amount_raised ?? 0) + Number(b.sponsorship_amount ?? 0), 0);
   const fundsDonations = onlyReceived(dons).reduce((a, b) => a + Number(b.amount ?? 0), 0);
-  const volunteerHours = Math.round(
-    (vols ?? []).reduce((a, b) => a + Number(b.hours ?? 0), 0)
-    + (acts ?? []).reduce((a, b) => a + Number(b.service_hours ?? 0), 0),
-  );
+  const volunteerHours = Math.round(totalServiceHours(acts, vols));
 
   return {
     regions: regions?.length ?? 0,

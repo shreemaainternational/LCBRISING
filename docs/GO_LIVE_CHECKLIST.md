@@ -99,10 +99,10 @@ PHONEPE_WEBHOOK_PASSWORD=xxx          # opt
   is already 🟢 unless you want to change the payee.
 
 ```ini
-UPI_VPA=lcbarodarisingstar@hdfcbank   # req (payee VPA)
+UPI_VPA=shreemaainternational-1@okicici   # req (payee VPA)
 UPI_PAYEE_NAME=Lions Club of Baroda Rising Star  # opt
 UPI_MERCHANT_CODE=                    # opt (MCC)
-NEXT_PUBLIC_UPI_VPA=lcbarodarisingstar@hdfcbank  # public mirror
+NEXT_PUBLIC_UPI_VPA=shreemaainternational-1@okicici  # public mirror
 NEXT_PUBLIC_UPI_PAYEE_NAME=Lions Club of Baroda Rising Star
 NEXT_PUBLIC_STATIC_QR_URL=            # opt (static PhonePe QR image fallback)
 ```

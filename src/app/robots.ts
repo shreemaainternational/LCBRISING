@@ -20,6 +20,7 @@ export default function robots(): MetadataRoute.Robots {
           '/crm',
           '/login',
           '/portal',
+          '/unsubscribe',
           '/pay',
           '/invoices/lookup',
         ],

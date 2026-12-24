@@ -3,6 +3,7 @@
  * aggregates clubs / members / activities across every zone within
  * that region.
  */
+import { fetchClubVolunteerLogs, totalServiceHours } from '@/lib/volunteer-hours';
 import { RECEIVED_COLUMNS, onlyReceived } from '@/lib/donations/received';
 import { redirect } from 'next/navigation';
 import { getCurrentMember } from '@/lib/auth';
@@ -96,9 +97,9 @@ export async function getRegionKpis(regionId: string): Promise<RegionKpis & { zo
 
   const [{ count: memberCount }, { data: acts }, { data: dons }, { data: vols }] = await Promise.all([
     db.from('members').select('*', { count: 'exact', head: true }).in('club_id', clubIds).is('deleted_at', null),
-    db.from('activities').select('beneficiaries, amount_raised, sponsorship_amount, service_hours').in('club_id', clubIds),
+    db.from('activities').select('id, beneficiaries, amount_raised, sponsorship_amount, service_hours').in('club_id', clubIds),
     db.from('donations').select(`amount, ${RECEIVED_COLUMNS}`),
-    db.from('volunteer_logs').select('hours'),
+    fetchClubVolunteerLogs(db, clubIds),
   ]);
 
   return {
@@ -106,10 +107,7 @@ export async function getRegionKpis(regionId: string): Promise<RegionKpis & { zo
     clubs: clubIds.length,
     members: memberCount ?? 0,
     activities: (acts ?? []).length,
-    volunteerHours: Math.round(
-      (vols ?? []).reduce((a, b) => a + Number(b.hours ?? 0), 0)
-      + (acts ?? []).reduce((a, b) => a + Number(b.service_hours ?? 0), 0),
-    ),
+    volunteerHours: Math.round(totalServiceHours(acts, vols)),
     fundsRaised:
       (acts ?? []).reduce((a, b) => a + Number(b.amount_raised ?? 0) + Number(b.sponsorship_amount ?? 0), 0)
       + onlyReceived(dons).reduce((a, b) => a + Number(b.amount), 0),

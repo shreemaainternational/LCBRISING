@@ -84,7 +84,7 @@ export default async function DonationsPage() {
               <tbody>
                 {donations.map((d) => (
                   <tr key={d.id} className="border-t">
-                    <td className="p-3">{d.is_anonymous ? 'Anonymous' : d.donor_name}<div className="text-xs text-gray-500">{d.donor_email}</div></td>
+                    <td className="p-3">{d.donor_id ? <Link href={`/admin/donors/${d.donor_id}`} className="hover:underline">{d.is_anonymous ? 'Anonymous' : d.donor_name}</Link> : d.is_anonymous ? 'Anonymous' : d.donor_name}<div className="text-xs text-gray-500">{d.donor_email}</div></td>
                     <td className="p-3">{d.campaign ?? '—'}</td>
                     <td className="p-3 text-right">{formatINR(Number(d.amount))}</td>
                     <td className="p-3 capitalize">{donationStatus(d)}</td>

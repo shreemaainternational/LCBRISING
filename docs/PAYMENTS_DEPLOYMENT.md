@@ -26,7 +26,7 @@ Each file is idempotent — safe to re-run.
 | `NEXT_PUBLIC_SUPABASE_URL`     | Supabase project URL                                   |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY`| Supabase anon key                                      |
 | `SUPABASE_SERVICE_ROLE_KEY`    | Admin/cron writes                                      |
-| `UPI_VPA`                      | Defaults to `9712299333@ybl`                           |
+| `UPI_VPA`                      | Defaults to `shreemaainternational-1@okicici`           |
 | `NEXT_PUBLIC_UPI_VPA`          | Client mirror                                          |
 | `UPI_PAYEE_NAME`               | Defaults to `Lions Club of Baroda Rising Star`         |
 | `CRON_SECRET`                  | Vercel cron auth (Bearer token)                        |

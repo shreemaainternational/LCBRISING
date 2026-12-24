@@ -16,6 +16,7 @@ export interface SendEmailArgs {
   text?: string;
   attachments?: { filename: string; content: Buffer | string }[];
   replyTo?: string;
+  headers?: Record<string, string>;
 }
 
 /**
@@ -23,7 +24,7 @@ export interface SendEmailArgs {
  * reports API failures as `{ error }` instead of throwing, so without this
  * check a rejected email was recorded as sent.
  */
-export async function sendEmail({ to, subject, html, text, attachments, replyTo }: SendEmailArgs): Promise<{ ok: true; id: string | null }> {
+export async function sendEmail({ to, subject, html, text, attachments, replyTo, headers }: SendEmailArgs): Promise<{ ok: true; id: string | null }> {
   const from = env.RESEND_FROM_EMAIL || 'noreply@barodarisingstar.com';
   const result = await client().emails.send({
     from,
@@ -32,6 +33,7 @@ export async function sendEmail({ to, subject, html, text, attachments, replyTo 
     html,
     text,
     replyTo,
+    headers,
     attachments: attachments?.map((a) => ({
       filename: a.filename,
       content: typeof a.content === 'string' ? a.content : a.content.toString('base64'),

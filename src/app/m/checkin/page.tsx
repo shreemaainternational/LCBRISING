@@ -11,7 +11,7 @@ function isoSince(msAgo: number) {
 export default async function MobileCheckin() {
   const { data: events } = await createAdminClient()
     .from('events')
-    .select('id,title,date,location,qr_secret')
+    .select('id,title,date,location')
     .gte('date', isoSince(24 * 3600_000))
     .order('date').limit(20);
 

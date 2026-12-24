@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/server';
+import { requireAdminPage } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,8 +24,9 @@ function actionTone(action: string): string {
 }
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ action?: string; entity?: string }> }) {
+  await requireAdminPage();
   const params = await searchParams;
-  const supa = await createClient();
+  const supa = createAdminClient();
 
   let q = supa
     .from('audit_logs')

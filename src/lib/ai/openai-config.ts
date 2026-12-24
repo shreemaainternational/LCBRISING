@@ -9,6 +9,7 @@
  * can paste an API key into /admin/integrations/openai without
  * touching Vercel env vars.
  */
+import { decrypt } from '@/lib/crypto/secret-box';
 import { env } from '@/lib/env';
 import { createAdminClient } from '@/lib/supabase/server';
 
@@ -55,7 +56,7 @@ export async function loadOpenAiConfig(force = false): Promise<OpenAiConfig | nu
         .select('api_key, model, base_url, is_active')
         .eq('id', 'singleton').maybeSingle();
 
-      const apiKey = data?.api_key as string | null | undefined;
+      const apiKey = decrypt(data?.api_key as string | null | undefined);
       const active = data?.is_active as boolean | null | undefined;
       if (apiKey && active !== false) {
         const value: OpenAiConfig = {

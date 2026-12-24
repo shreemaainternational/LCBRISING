@@ -308,7 +308,7 @@ export interface Event {
   capacity: number | null;
   is_public: boolean;
   cover_url: string | null;
-  qr_secret: string;
+  qr_secret: string | null;
 }
 
 export interface EventRSVP {

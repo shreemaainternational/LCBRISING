@@ -1,3 +1,4 @@
+import { decrypt, encrypt } from '@/lib/crypto/secret-box';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -28,7 +29,7 @@ export async function GET() {
     .select('id, api_key, model, base_url, is_active, monthly_cost_cap_usd, last_test_ok, last_test_at, last_test_error, configured_at, updated_at')
     .eq('id', 'singleton').maybeSingle();
   if (!data) return NextResponse.json({ settings: null });
-  const key = data.api_key as string | null;
+  const key = decrypt(data.api_key as string | null);
   return NextResponse.json({
     settings: {
       ...data,
@@ -55,7 +56,7 @@ export async function PUT(req: Request) {
     configured_at: new Date().toISOString(),
   };
   if (parsed.data.clear_key) patch.api_key = null;
-  else if (parsed.data.api_key) patch.api_key = parsed.data.api_key.trim();
+  else if (parsed.data.api_key) patch.api_key = encrypt(parsed.data.api_key.trim());
   if (parsed.data.model) patch.model = parsed.data.model;
   if (parsed.data.base_url) patch.base_url = parsed.data.base_url;
   if (parsed.data.is_active !== undefined) patch.is_active = parsed.data.is_active;
@@ -88,7 +89,7 @@ export async function PUT(req: Request) {
   invalidateOpenAiCache();
   await loadOpenAiConfig(true);
 
-  const key = data.api_key as string | null;
+  const key = decrypt(data.api_key as string | null);
   return NextResponse.json({
     ok: true,
     settings: { ...data, api_key: null, api_key_masked: key ? maskKey(key) : null, has_key: !!key },

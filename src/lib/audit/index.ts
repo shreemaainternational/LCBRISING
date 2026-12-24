@@ -28,7 +28,15 @@ export async function writeAudit(entry: AuditEntry): Promise<void> {
   }
   try {
     const supa = createAdminClient();
-    await supa.from('audit_logs').insert(entry);
+    let { error } = await supa.from('audit_logs').insert(entry);
+    // A bootstrap admin may have no member row, which the foreign keys reject.
+    // Keep the entry and record who it was as text instead of losing it.
+    if (error?.code === '23503') {
+      const who = entry.actor_label ?? `user ${entry.actor_user_id ?? '?'}, member ${entry.actor_member_id ?? '?'}`;
+      ({ error } = await supa.from('audit_logs')
+        .insert({ ...entry, actor_user_id: null, actor_member_id: null, actor_label: who }));
+    }
+    if (error) console.error('[audit:write_failed]', entry.action, error.message);
   } catch (err) {
     console.error('[audit:write_failed]', err);
   }

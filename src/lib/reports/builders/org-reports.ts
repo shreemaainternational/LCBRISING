@@ -1,4 +1,5 @@
 /** District / Multi-District / Lions International / SDG Impact. */
+import { totalServiceHours } from '@/lib/volunteer-hours';
 import type { ReportDoc, ReportFilters, ReportPeriod } from '../types';
 import {
   fetchActivities, fetchDonations, fetchClubs, fetchDistricts,
@@ -183,7 +184,7 @@ export async function buildLionsInternationalReport(p: ReportPeriod, f: ReportFi
 
   doc.kpis = [
     { label: 'Reportable Activities', value: fmtInt(acts.length),                                       color: PALETTE[0] },
-    { label: 'Total Service Hours',   value: fmtInt(sumBy(vols, (v) => Number(v.hours))),               color: PALETTE[1] },
+    { label: 'Total Service Hours',   value: fmtInt(totalServiceHours(acts, vols)),               color: PALETTE[1] },
     { label: 'People Served',         value: fmtInt(sumBy(acts, (a) => a.beneficiaries ?? 0)),          color: PALETTE[2] },
     { label: 'Funds Raised',          value: fmtShort(sumBy(dons, (d) => Number(d.amount))),            color: PALETTE[3] },
     { label: 'Active Members',        value: fmtInt(members.filter((m) => m.status === 'active').length), color: PALETTE[4] },

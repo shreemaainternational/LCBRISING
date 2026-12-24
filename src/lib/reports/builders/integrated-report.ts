@@ -7,6 +7,7 @@
  * The goal is to give a reader the full picture of how the data fits
  * together without bouncing between 20 different report types.
  */
+import { totalServiceHours } from '@/lib/volunteer-hours';
 import type { ReportDoc, ReportFilters, ReportPeriod } from '../types';
 import {
   fetchActivities, fetchDonations, fetchDues, fetchMembersSnapshot,
@@ -41,7 +42,7 @@ export async function buildIntegratedReport(p: ReportPeriod, f: ReportFilters): 
 
   // -- Cross-entity rollups --------------------------------------------
   const beneficiaries = sumBy(acts, (a) => a.beneficiaries ?? 0);
-  const hours = sumBy(vols, (v) => Number(v.hours)) || sumBy(acts, (a) => Number(a.service_hours ?? 0));
+  const hours = totalServiceHours(acts, vols);
   const donationTotal = sumBy(dons, (d) => Number(d.amount));
   const csrTotal = sumBy(acts, (a) => Number(a.sponsorship_amount ?? 0));
   const duesCollected = sumBy(dues.filter((d) => d.status === 'paid'), (d) => Number(d.amount));
