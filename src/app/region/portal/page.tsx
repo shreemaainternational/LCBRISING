@@ -1,9 +1,9 @@
+import Link from 'next/link';
 import { requireRegionChair } from '@/lib/region-portal';
 import { RegionTabs } from '../RegionTabs';
 import { isLionsApiConfigured, isOidcConfiguredFlag } from '@/app/zone/portal/client-flags';
 import { ExternalLink, Shield, Globe, RefreshCw } from 'lucide-react';
 import { loadOidcSettings } from '@/lib/oidc/runtime-config';
-import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
 

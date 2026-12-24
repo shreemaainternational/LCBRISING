@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { createClient } from '@/lib/supabase/server';
@@ -5,7 +6,6 @@ import SyncUploader from './SyncUploader';
 import { getEntityCoverage, getQueueSnapshot } from '@/lib/sync/coverage';
 import { getAutoSyncState } from '@/lib/sync/lions-auto';
 import { QueueActions } from './QueueActions';
-import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
 

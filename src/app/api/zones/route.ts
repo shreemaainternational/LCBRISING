@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { cookies } from 'next/headers';
-import { createClient, createAdminClient } from '@/lib/supabase/server';
+import { createClient, createAdminClient, getServiceRoleHealth, markServiceRoleBad } from '@/lib/supabase/server';
 import { requireAdmin } from '@/lib/auth';
 import { resolveOrBootstrapDefaultDistrict, explainBootstrapFailure } from '@/lib/default-district';
 
@@ -18,8 +18,11 @@ const schema = z.object({
 });
 
 function friendlyError(message: string): string {
-  if (/invalid api key/i.test(message)) {
-    return 'Database auth failed. Set SUPABASE_SERVICE_ROLE_KEY for your project — or apply migration 0037_federation_rls.sql so admin members can write via their own session.';
+  if (/invalid api key|invalid jwt|jwt expired/i.test(message) || /invalid schema|schema "public"/i.test(message)) {
+    return 'Database connection is broken — NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY must all belong to the same active Supabase project. Verify at Settings → API in the Supabase dashboard, or visit /admin/integrations.';
+  }
+  if (/fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT/i.test(message)) {
+    return 'Cannot reach the Supabase project — the URL does not resolve or the project is paused. Restore the project in the Supabase dashboard.';
   }
   if (/infinite recursion detected in policy/i.test(message)) {
     return 'Row-level security hit infinite recursion in the members policy. Set SUPABASE_SERVICE_ROLE_KEY, or apply migration 0059_fix_members_rls_recursion.sql in the Supabase SQL Editor (idempotent).';
@@ -111,16 +114,22 @@ export async function POST(req: Request) {
     // RLS-denied message, so the fallback must trigger on it too.
     || /infinite recursion detected in policy/i.test(firstMsg);
 
-  // 2) Fall back to the admin client only when RLS/auth blocked us
-  //    and a service role is configured.
-  if (isAuthFail && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  // 2) Fall back to the admin client only when RLS/auth blocked us,
+  //    a service role is configured, AND the breaker hasn't tripped.
+  if (isAuthFail && getServiceRoleHealth().usable) {
     try {
       const admin = createAdminClient();
       const second = await admin.from('zones').insert(payload).select().single();
       if (!second.error && second.data) return NextResponse.json({ zone: second.data }, { status: 201 });
-      return NextResponse.json({ error: friendlyError(second.error?.message ?? 'unknown_error') }, { status: 500 });
+      const secondMsg = second.error?.message ?? 'unknown_error';
+      if (/invalid api key|invalid jwt|jwt expired/i.test(secondMsg)) {
+        markServiceRoleBad(secondMsg);
+      }
+      return NextResponse.json({ error: friendlyError(secondMsg) }, { status: 500 });
     } catch (e) {
-      return NextResponse.json({ error: friendlyError(String(e)) }, { status: 500 });
+      const msg = String(e);
+      if (/invalid api key|invalid jwt|jwt expired/i.test(msg)) markServiceRoleBad(msg);
+      return NextResponse.json({ error: friendlyError(msg) }, { status: 500 });
     }
   }
 

@@ -47,7 +47,13 @@ export type IntegrationKey =
   | 'supabase_auth' | 'lions_oidc' | 'lions_rest' | 'razorpay' | 'phonepe' | 'upi'
   | 'resend' | 'twilio' | 'whatsapp_business' | 'web_push' | 'openai'
   | 'facebook' | 'instagram' | 'linkedin' | 'canva' | 'cloudinary'
-  | 'vercel_cron';
+  | 'vercel_cron' | 'pdfkit' | 'pptx';
+
+/** Library integrations shipped with the application. */
+export const INTERNAL_INTEGRATIONS: ReadonlySet<IntegrationKey> = new Set([
+  'pdfkit',
+  'pptx',
+]);
 
 export interface CrmAction {
   key: string;
