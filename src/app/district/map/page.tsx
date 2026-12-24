@@ -1,9 +1,9 @@
+import Link from 'next/link';
 import { requireDistrictGovernor } from '@/lib/district-portal';
 import { DistrictTabs } from '../DistrictTabs';
 import { createAdminClient } from '@/lib/supabase/server';
 import { MapPin, AlertTriangle } from 'lucide-react';
 import { ClubMap, type ClubPin } from './ClubMap';
-import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
 

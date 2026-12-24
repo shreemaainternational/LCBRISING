@@ -1,9 +1,9 @@
+import Link from 'next/link';
 import { requireZoneChair } from '@/lib/zone-portal';
 import { ZoneTabs } from '../ZoneTabs';
 import { isLionsApiConfigured, isOidcConfiguredFlag } from './client-flags';
 import { ExternalLink, Shield, Globe, RefreshCw } from 'lucide-react';
 import { loadOidcSettings } from '@/lib/oidc/runtime-config';
-import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
 
