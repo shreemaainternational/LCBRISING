@@ -2,6 +2,7 @@
  * Period-rollup reports: monthly / quarterly / half-yearly / yearly.
  * All use the same template; the period drives the analysis depth.
  */
+import { totalServiceHours } from '@/lib/volunteer-hours';
 import type { ReportDoc, ReportFilters, ReportPeriod, ReportType } from '../types';
 import {
   fetchActivities, fetchDonations, fetchMembersSnapshot, fetchVolunteerLogs,
@@ -38,7 +39,7 @@ export async function buildPeriodReport(
 
   const beneficiaries = sumBy(acts, (a) => a.beneficiaries ?? 0);
   const prevBeneficiaries = sumBy(prevActs, (a) => a.beneficiaries ?? 0);
-  const hours = sumBy(vols, (v) => v.hours) || sumBy(acts, (a) => a.service_hours ?? 0);
+  const hours = totalServiceHours(acts, vols);
   const lionsParticipated = sumBy(acts, (a) => a.lion_members_count ?? 0);
   const leos = sumBy(acts, (a) => a.leo_members_count ?? 0);
   const donationTotal = sumBy(dons, (d) => Number(d.amount));

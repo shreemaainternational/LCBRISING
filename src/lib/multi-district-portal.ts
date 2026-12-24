@@ -2,6 +2,7 @@
  * Multiple-District (MD) Council portal — tops the hierarchy.
  * Rolls KPIs up across every district / region / zone / club.
  */
+import { fetchClubVolunteerLogs, totalServiceHours } from '@/lib/volunteer-hours';
 import { RECEIVED_COLUMNS, onlyReceived } from '@/lib/donations/received';
 import { redirect } from 'next/navigation';
 import { getCurrentMember } from '@/lib/auth';
@@ -100,9 +101,9 @@ export async function getMdKpis(mdId: string): Promise<MdKpis> {
 
   const [{ count: memberCount }, { data: acts }, { data: dons }, { data: vols }] = await Promise.all([
     clubIds.length ? db.from('members').select('*', { count: 'exact', head: true }).in('club_id', clubIds).is('deleted_at', null) : { count: 0 },
-    clubIds.length ? db.from('activities').select('beneficiaries, amount_raised, sponsorship_amount, service_hours').in('club_id', clubIds) : { data: [] },
+    clubIds.length ? db.from('activities').select('id, beneficiaries, amount_raised, sponsorship_amount, service_hours').in('club_id', clubIds) : { data: [] },
     db.from('donations').select(`amount, ${RECEIVED_COLUMNS}`),
-    db.from('volunteer_logs').select('hours'),
+    fetchClubVolunteerLogs(db, clubIds),
   ]);
 
   return {
@@ -112,10 +113,7 @@ export async function getMdKpis(mdId: string): Promise<MdKpis> {
     clubs: clubIds.length,
     members: memberCount ?? 0,
     activities: (acts ?? []).length,
-    volunteerHours: Math.round(
-      (vols ?? []).reduce((a, b) => a + Number(b.hours ?? 0), 0) +
-      (acts ?? []).reduce((a, b) => a + Number(b.service_hours ?? 0), 0),
-    ),
+    volunteerHours: Math.round(totalServiceHours(acts, vols)),
     fundsRaised:
       (acts ?? []).reduce((a, b) => a + Number(b.amount_raised ?? 0) + Number(b.sponsorship_amount ?? 0), 0) +
       onlyReceived(dons).reduce((a, b) => a + Number(b.amount ?? 0), 0),

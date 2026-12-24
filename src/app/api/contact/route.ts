@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { escape, sendEmail } from '@/lib/email';
+import { createAdminClient } from '@/lib/supabase/server';
 import { rateLimit, clientIp } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -8,7 +9,7 @@ export const runtime = 'nodejs';
 const schema = z.object({
   name: z.string().min(2).max(120),
   email: z.string().email(),
-  phone: z.string().optional(),
+  phone: z.string().max(30).optional(),
   message: z.string().min(5).max(2000),
 });
 
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: 'invalid' }, { status: 400 });
 
   const { name, email, phone, message } = parsed.data;
-  let sent = true;
+  let emailed = true;
   try {
     await sendEmail({
       to: process.env.ADMIN_BOOTSTRAP_EMAIL ?? 'barodarisingstar@gmail.com',
@@ -35,9 +36,21 @@ export async function POST(req: Request) {
              <p>${escape(message).replace(/\n/g, '<br/>')}</p>`,
     });
   } catch (err) {
-    sent = false;
+    emailed = false;
     console.error('contact send failed', err);
   }
+
+  // Also kept for /admin/inbox, so a message survives an email outage.
+  let saved = false;
+  try {
+    const { error } = await createAdminClient().from('contact_messages')
+      .insert({ name, email, phone: phone || null, message, emailed });
+    if (error) throw new Error(error.message);
+    saved = true;
+  } catch (err) {
+    console.error('contact save failed', err);
+  }
+  const sent = emailed || saved;
 
   if (isForm) {
     return NextResponse.redirect(new URL(sent ? '/contact?sent=1' : '/contact?error=1', req.url), 303);

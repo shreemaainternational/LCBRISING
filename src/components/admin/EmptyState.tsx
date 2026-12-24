@@ -7,7 +7,7 @@ interface Props {
   title: string;
   description?: string;
   /** Pass the same <QuickAddCard … /> here so the empty state has its own working button. */
-  cta: ReactNode;
+  cta?: ReactNode;
   /** Optional secondary hint (e.g. "Or import via CSV"). */
   hint?: ReactNode;
 }

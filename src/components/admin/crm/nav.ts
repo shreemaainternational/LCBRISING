@@ -4,7 +4,7 @@ import {
   Sparkles, Megaphone, QrCode, BarChart3, Smartphone, Bell, Plug, Building2, ShieldCheck,
   Globe, MapPin, RefreshCw, ScrollText, Image as ImageIcon, Images,
   KeyRound, Command, Stethoscope, BookOpen, Target, Network, Map as MapIcon, Layers, Landmark,
-  ClipboardCheck, Menu as MenuIcon,
+  ClipboardCheck, Menu as MenuIcon, UserRound, PiggyBank, Clock, Inbox,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -21,9 +21,7 @@ export type NavSection = { id: string; title: string; collapsible?: boolean; ite
  *    service project moves through — plan → deliver → approve → beneficiaries →
  *    report.
  *
- * Every route here already existed before this change; nothing was added or
- * removed, only regrouped. Keep it that way: a new page gets a new entry here,
- * not a second nav.
+ * A new page gets a new entry here, not a second nav.
  */
 export const NAV_SECTIONS: NavSection[] = [
   {
@@ -43,14 +41,17 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: '/admin/activities',    label: 'Service Activities', icon: ActivityIcon },
       { href: '/admin/activities?status=pending', label: 'Approvals', icon: ClipboardCheck },
       { href: '/admin/beneficiaries', label: 'Beneficiaries',    icon: HeartHandshake },
+      { href: '/admin/volunteers',    label: 'Volunteer Hours',  icon: Clock },
       { href: '/admin/campaigns',     label: 'Campaigns',        icon: Target },
     ],
   },
   {
     id: 'finance',
-    title: 'Funds',
+    title: 'Fundraising',
     items: [
       { href: '/admin/donations', label: 'Donations',     icon: HeartHandshake },
+      { href: '/admin/donors',    label: 'Donors',        icon: UserRound },
+      { href: '/admin/funds',     label: 'Funds',         icon: PiggyBank },
       { href: '/admin/dues',      label: 'Dues',          icon: Banknote },
       { href: '/admin/payments',  label: 'Payments / QR', icon: QrCode },
     ],
@@ -76,6 +77,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: 'Engagement',
     collapsible: true,
     items: [
+      { href: '/admin/inbox',          label: 'Contact inbox', icon: Inbox },
       { href: '/admin/communications', label: 'Comms',         icon: Mail },
       { href: '/admin/notifications',  label: 'Push',          icon: Bell },
       { href: '/admin/social',         label: 'Social',        icon: Megaphone },

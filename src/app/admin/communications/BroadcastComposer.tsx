@@ -15,6 +15,7 @@ const SEGMENTS = [
   { value: 'by_district', label: 'By district (paste district id)' },
   { value: 'by_club', label: 'By club (paste club id)' },
   { value: 'officers_only', label: 'Officers only' },
+  { value: 'newsletter', label: 'Newsletter subscribers (email only)' },
 ] as const;
 
 const CHANNELS = [

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/server';
 import { requirePermission, isGuardFailure } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const entity = url.searchParams.get('entity');
   const actorMember = url.searchParams.get('actor_member_id');
 
-  const supa = await createClient();
+  const supa = createAdminClient();
   let q = supa
     .from('audit_logs')
     .select('id, action, entity, entity_id, actor_member_id, actor_label, payload, created_at')

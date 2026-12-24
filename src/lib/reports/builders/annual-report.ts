@@ -4,6 +4,7 @@
  * mega-project gallery, top-donor recognition, sponsor recognition
  * and a future roadmap section.
  */
+import { totalServiceHours } from '@/lib/volunteer-hours';
 import type { ReportDoc, ReportFilters, ReportPeriod, NarrativeSection } from '../types';
 import {
   fetchActivities, fetchDonations, fetchMembersSnapshot, fetchVolunteerLogs,
@@ -47,7 +48,7 @@ export async function buildAnnualReport(p: ReportPeriod, f: ReportFilters): Prom
   ]);
 
   const beneficiaries = sumBy(acts, (a) => a.beneficiaries ?? 0);
-  const hours = sumBy(vols, (v) => Number(v.hours)) || sumBy(acts, (a) => Number(a.service_hours ?? 0));
+  const hours = totalServiceHours(acts, vols);
   const projectFunds = sumBy(acts, (a) => Number(a.amount_raised ?? 0));
   const csrTotal = sumBy(acts, (a) => Number(a.sponsorship_amount ?? 0));
   const donationTotal = sumBy(dons, (d) => Number(d.amount));

@@ -5,12 +5,13 @@ import { getCurrentMember, isAdminRole } from '@/lib/auth';
 import { sendEmail } from '@/lib/email';
 import { sendWhatsApp } from '@/lib/whatsapp';
 import { writeAudit } from '@/lib/audit';
+import { fetchActiveSubscribers, unsubscribeExtras } from '@/lib/newsletter';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const Body = z.object({
-  segment: z.enum(['all_active', 'by_district', 'by_club', 'officers_only']),
+  segment: z.enum(['all_active', 'by_district', 'by_club', 'officers_only', 'newsletter']),
   segment_id: z.string().uuid().optional(),
   channel: z.enum(['email', 'whatsapp', 'both']),
   subject: z.string().min(1).max(200).optional(),
@@ -25,6 +26,7 @@ type MemberRow = {
   phone: string | null;
   whatsapp: string | null;
   status: string | null;
+  unsubscribe_token?: string;
 };
 
 export async function POST(req: NextRequest) {
@@ -61,10 +63,21 @@ export async function POST(req: NextRequest) {
     query = query.in('role', ['admin', 'president', 'secretary', 'treasurer', 'officer']);
   }
 
-  const { data: rows, error } = await query;
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-
-  const recipients = (rows ?? []) as MemberRow[];
+  let recipients: MemberRow[];
+  if (segment === 'newsletter') {
+    // The unsubscribe link only works in email, so subscribers get email only.
+    if (channel !== 'email') return NextResponse.json({ error: 'newsletter_is_email_only' }, { status: 400 });
+    try {
+      recipients = (await fetchActiveSubscribers(supa))
+        .map((s) => ({ ...s, name: s.name ?? '', phone: null, whatsapp: null, status: 'active' }));
+    } catch (err) {
+      return NextResponse.json({ error: err instanceof Error ? err.message : 'failed' }, { status: 500 });
+    }
+  } else {
+    const { data: rows, error } = await query;
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    recipients = (rows ?? []) as MemberRow[];
+  }
 
   if (dry_run) {
     return NextResponse.json({
@@ -81,7 +94,14 @@ export async function POST(req: NextRequest) {
   for (const r of recipients) {
     if ((channel === 'email' || channel === 'both') && r.email) {
       try {
-        await sendEmail({ to: r.email, subject: subject!, html: body, text: body.replace(/<[^>]*>/g, '') });
+        const extra = r.unsubscribe_token ? unsubscribeExtras(r.unsubscribe_token) : null;
+        await sendEmail({
+          to: r.email,
+          subject: subject!,
+          html: body + (extra?.html ?? ''),
+          text: body.replace(/<[^>]*>/g, '') + (extra?.text ?? ''),
+          headers: extra?.headers,
+        });
         emailSent++;
       } catch {
         emailFailed++;
