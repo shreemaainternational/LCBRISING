@@ -32,7 +32,7 @@ export default async function CronSetupPage() {
         <div>
           <h1 className="text-3xl font-bold text-navy-800 mb-1 flex items-center gap-2">
             <Server className="text-slate-500" />
-            Vercel Cron — Secret Management
+            Scheduled Jobs — Secret Management
           </h1>
           <p className="text-gray-600">
             Auto-provisioned shared secret used by all <code>/api/cron/*</code> handlers.
@@ -58,25 +58,28 @@ export default async function CronSetupPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Vercel configuration</CardTitle></CardHeader>
+        <CardHeader><CardTitle>GitHub Actions configuration</CardTitle></CardHeader>
         <CardContent className="space-y-3 text-sm text-gray-700">
           <p>
-            Vercel cron jobs are scheduled in <code>vercel.json</code>. They fire as GET requests
-            to the configured paths with no headers — so you need to either:
+            Cron jobs are scheduled in <code>.github/workflows/cron.yml</code> (replacing the old
+            Vercel cron, which stopped running once the Vercel account was blocked). GitHub fires each
+            job on a schedule and calls it on the Railway-hosted site with an{' '}
+            <code>Authorization: Bearer</code> header — so you need to:
           </p>
           <ol className="list-decimal pl-5 space-y-1">
             <li>
-              Set <code>CRON_SECRET</code> in your Vercel project settings → Environment Variables,
-              <strong> using the value above</strong>. The cron-handler verifies the
-              <code> Authorization</code> header against this env var.
+              Set <code>CRON_SECRET</code> as a repository secret in GitHub → Settings → Secrets and
+              variables → Actions, <strong>using the value above</strong>. It must match the{' '}
+              <code>CRON_SECRET</code> Railway variable — the cron handler verifies the{' '}
+              <code>Authorization</code> header against whichever one is active.
             </li>
             <li>
-              Or skip the env var entirely — the platform falls back to the DB-stored secret,
-              and cron jobs can still hit the URLs from any scheduler that signs the request.
+              Optionally set the <code>PRODUCTION_URL</code> repository variable if the site isn&apos;t
+              at <code>https://barodarisingstar.com</code> — the workflow defaults to that.
             </li>
           </ol>
           <p className="text-xs text-gray-500">
-            The 5 scheduled paths in this project are listed below — these are the URLs Vercel calls.
+            The 13 scheduled paths in this project are listed below — these are the URLs the workflow calls.
           </p>
           <ul className="text-xs font-mono bg-gray-50 rounded p-3 space-y-0.5 break-all">
             <li>GET {baseUrl}/api/cron/automation?schedule=1</li>
@@ -85,6 +88,13 @@ export default async function CronSetupPage() {
             <li>GET {baseUrl}/api/cron/reports?type=half_yearly</li>
             <li>GET {baseUrl}/api/cron/reports?type=yearly</li>
             <li>GET {baseUrl}/api/cron/action-items</li>
+            <li>GET {baseUrl}/api/cron/donor-pack</li>
+            <li>GET {baseUrl}/api/cron/sync-worker</li>
+            <li>GET {baseUrl}/api/cron/lions-sync</li>
+            <li>GET {baseUrl}/api/cron/blog-sync</li>
+            <li>GET {baseUrl}/api/cron/stories-sync</li>
+            <li>GET {baseUrl}/api/cron/enterprise?deep=1</li>
+            <li>GET {baseUrl}/api/cron/enterprise</li>
           </ul>
         </CardContent>
       </Card>
