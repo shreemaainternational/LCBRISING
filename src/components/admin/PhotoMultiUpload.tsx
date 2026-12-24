@@ -4,6 +4,7 @@ import {
   Upload, X, Loader2, AlertCircle, Image as ImageIcon, GripVertical,
   CheckCircle2, Camera,
 } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
 
 export interface PhotoItem {
   url: string;
@@ -58,6 +59,24 @@ export function PhotoMultiUpload({
 }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  /**
+   * Whether a file matches this uploader's `accept` list. Enforced for BOTH
+   * click and drag-drop (the browser only hints `accept` on the file picker,
+   * so drag-drop can otherwise smuggle a photo into the Videos slot — which
+   * then saves to the wrong column and never shows on the site).
+   */
+  function fileAccepted(file: File): boolean {
+    const tokens = accept.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+    if (!tokens.length) return true;
+    const type = (file.type || '').toLowerCase();
+    const ext = '.' + (file.name.split('.').pop() ?? '').toLowerCase();
+    return tokens.some((tok) => {
+      if (tok.startsWith('.')) return tok === ext;
+      if (tok.endsWith('/*')) return type.startsWith(tok.slice(0, -1)); // e.g. image/
+      return type === tok;
+    });
+  }
+
   const initial: PhotoItem[] = (value ?? []).map((v) =>
     typeof v === 'string' ? { url: v, caption: initialCaptions[v] } : v,
   );
@@ -83,16 +102,30 @@ export function PhotoMultiUpload({
   const effectiveHint = hint ?? `Upload at least ${minRecommended} photos. Drag-drop or click. Camera on mobile.`;
 
   async function handleFiles(files: FileList | File[]) {
-    const fileArr = Array.from(files);
-    if (!fileArr.length) return;
+    const incoming = Array.from(files);
+    if (!incoming.length) return;
+
+    // Reject files that don't match this uploader's type (e.g. a photo dropped
+    // into the Videos slot). Surface a clear per-file reason and keep the rest.
+    const isVideoSlot = accept.includes('video') && !accept.includes('image');
+    const fileArr = incoming.filter((f) => fileAccepted(f));
+    const rejectErrors = incoming
+      .filter((f) => !fileAccepted(f))
+      .map((f) => ({
+        filename: f.name,
+        reason: isVideoSlot
+          ? 'This slot is for video clips only. Upload photos under "Project photos" so they appear on the website.'
+          : `File type not allowed here (${f.type || 'unknown'}).`,
+      }));
+    if (!fileArr.length) { setErrors(rejectErrors); return; }
 
     if (items.length + fileArr.length > max) {
-      setErrors([{ filename: '', reason: `Limit is ${max} files. You added ${items.length}; can add ${Math.max(0, max - items.length)} more.` }]);
+      setErrors([...rejectErrors, { filename: '', reason: `Limit is ${max} files. You added ${items.length}; can add ${Math.max(0, max - items.length)} more.` }]);
       return;
     }
 
     setUploading((n) => n + fileArr.length);
-    setErrors([]);
+    setErrors(rejectErrors);
 
     const previews: PhotoItem[] = await Promise.all(fileArr.map((f) => new Promise<PhotoItem>((resolve) => {
       const reader = new FileReader();
@@ -104,37 +137,47 @@ export function PhotoMultiUpload({
     const startIndex = items.length;
     setItems((cur) => [...cur, ...previews]);
 
-    const fd = new FormData();
-    fd.append('folder', folder);
-    for (const f of fileArr) fd.append('file', f);
-
     try {
-      const res = await fetch('/api/uploads', { method: 'POST', body: fd });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(j.error ?? `HTTP ${res.status}`);
-
+      // Upload each file straight from the browser to Supabase Storage using
+      // the signed-in admin's auth session. This avoids two problems at once:
+      //  - HTTP 413: the bytes never traverse our serverless function (which
+      //    is capped at ~4.5 MB request bodies on the host platform).
+      //  - "Invalid Compact JWS": the storage request is authorized by the
+      //    user's session JWT, not the project anon/service key — so it works
+      //    even when the project uses the new non-JWT key format
+      //    (sb_publishable_/sb_secret_). The media bucket's RLS policy already
+      //    grants write access to admin members.
+      const supabase = createClient();
       const newErrors: { filename: string; reason: string }[] = [];
+      const uploaded = await Promise.all(fileArr.map(async (file) => {
+        const ext = (file.name.split('.').pop() ?? 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6) || 'bin';
+        const path = `${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 12)}.${ext}`;
+        const { error } = await supabase.storage.from('media').upload(path, file, {
+          contentType: file.type || 'application/octet-stream',
+          cacheControl: '3600',
+          upsert: false,
+        });
+        if (error) {
+          newErrors.push({ filename: file.name, reason: error.message });
+          return null;
+        }
+        const { data: pub } = supabase.storage.from('media').getPublicUrl(path);
+        return { url: pub.publicUrl, path, type: file.type, size: file.size } as PhotoItem;
+      }));
+
       setItems((cur) => {
         const next = [...cur];
-        (j.files as Array<{ ok: boolean; url?: string; path?: string; filename?: string; error?: string; type?: string; size?: number }>).forEach((r, i) => {
-          if (r.ok && r.url) {
-            next[startIndex + i] = {
-              url: r.url, path: r.path, type: r.type, size: r.size,
-              caption: next[startIndex + i]?.caption,
-            };
-          } else {
-            newErrors.push({ filename: r.filename ?? `file-${i}`, reason: r.error ?? 'unknown' });
-          }
+        uploaded.forEach((u, i) => {
+          if (u) next[startIndex + i] = { ...u, caption: next[startIndex + i]?.caption };
         });
         return next.filter((_, idx) => {
           if (idx < startIndex) return true;
-          const r = (j.files as Array<{ ok: boolean }>)[idx - startIndex];
-          return r?.ok;
+          return uploaded[idx - startIndex] != null;
         });
       });
-      setErrors(newErrors);
+      setErrors([...rejectErrors, ...newErrors]);
     } catch (e) {
-      setErrors([{ filename: '', reason: String(e) }]);
+      setErrors([...rejectErrors, { filename: '', reason: String(e) }]);
       setItems((cur) => cur.slice(0, startIndex));
     } finally {
       setUploading((n) => Math.max(0, n - fileArr.length));
