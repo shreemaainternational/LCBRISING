@@ -72,7 +72,6 @@ function reconcileSupabase(): { url: string; anonKey: string; serviceRoleKey: st
     anonKey = BAKED_SUPABASE_ANON_KEY;
     chosenRef = BAKED_SUPABASE_REF;
     if (rawUrl && rawAnon && process.env.NODE_ENV !== 'production') {
-      // eslint-disable-next-line no-console
       console.warn(
         `[env] Supabase URL/anon-key mismatch (url ref=${urlRef ?? 'unknown'}, anon ref=${anonRef ?? 'unknown'}). ` +
           `Falling back to baked defaults for project ref "${BAKED_SUPABASE_REF}".`,
@@ -85,7 +84,6 @@ function reconcileSupabase(): { url: string; anonKey: string; serviceRoleKey: st
     ? !chosenRef || !srRef || srRef === chosenRef
     : srRef === chosenRef) ? rawSr : undefined;
   if (rawSr && !serviceRoleKey && process.env.NODE_ENV !== 'production') {
-    // eslint-disable-next-line no-console
     console.warn(
       `[env] SUPABASE_SERVICE_ROLE_KEY belongs to project ref "${srRef ?? 'unknown'}", ` +
         `not active project "${chosenRef}". Dropping it — admin-only routes will degrade gracefully.`,
