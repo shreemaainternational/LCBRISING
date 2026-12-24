@@ -46,7 +46,7 @@ export function SupabaseSetupWizard() {
     });
   }
 
-  const cli = buildVercelCli({ url: url.trim(), anonKey: anonKey.trim(), serviceRoleKey: serviceRoleKey.trim() });
+  const cli = buildRailwayCli({ url: url.trim(), anonKey: anonKey.trim(), serviceRoleKey: serviceRoleKey.trim() });
 
   const ready = url && anonKey;
 
@@ -184,23 +184,25 @@ export function SupabaseSetupWizard() {
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-5 shadow-sm">
           <h2 className="text-base font-semibold text-navy-900 flex items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700 text-xs font-bold">3</span>
-            Save to Vercel
+            Save to Railway
           </h2>
           <p className="mt-2 text-sm text-gray-700">
-            Run these commands locally where the Vercel CLI is linked to your project
-            (<code className="text-xs bg-white px-1 rounded border">vercel login</code> then{' '}
-            <code className="text-xs bg-white px-1 rounded border">vercel link</code> if you haven&apos;t).
+            Run these commands locally where the Railway CLI is linked to your project
+            (<code className="text-xs bg-white px-1 rounded border">railway login</code> then{' '}
+            <code className="text-xs bg-white px-1 rounded border">railway link</code> if you haven&apos;t).
             Or paste each <code className="text-xs bg-white px-1 rounded border">Key=Value</code> pair into
-            Vercel → Settings → Environment Variables.
+            Railway → the <code className="text-xs bg-white px-1 rounded border">LCBRISING</code> service →
+            Variables.
           </p>
 
-          <CliBlock label="Vercel CLI (one-shot)" snippet={cli.cli} />
+          <CliBlock label="Railway CLI (one-shot)" snippet={cli.cli} />
           <CliBlock label="Plain KEY=VALUE (for the dashboard UI)" snippet={cli.dotenv} />
 
           <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            <strong>After saving:</strong> trigger a redeploy with cache disabled —{' '}
-            <code className="bg-white px-1 rounded border">vercel --prod --force</code> — or in
-            the Vercel UI: Deployments → ⋯ → Redeploy → uncheck &ldquo;Use existing build cache&rdquo;.
+            <strong>After saving:</strong> Railway redeploys automatically when variables change. If it
+            doesn&apos;t, trigger one with{' '}
+            <code className="bg-white px-1 rounded border">railway redeploy</code> or from the dashboard:
+            Deployments → ⋯ → Redeploy.
           </div>
         </div>
       )}
@@ -268,17 +270,15 @@ function CliBlock({ label, snippet }: { label: string; snippet: string }) {
   );
 }
 
-function buildVercelCli({ url, anonKey, serviceRoleKey }: { url: string; anonKey: string; serviceRoleKey?: string }) {
-  const envs = ['production', 'preview', 'development'];
-  const cliLines: string[] = ['# Run in your project root after `vercel link`:'];
-  for (const e of envs) {
-    cliLines.push(`printf '%s' '${url}' | vercel env add NEXT_PUBLIC_SUPABASE_URL ${e} --force`);
-    cliLines.push(`printf '%s' '${anonKey}' | vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY ${e} --force`);
-    if (serviceRoleKey) {
-      cliLines.push(`printf '%s' '${serviceRoleKey}' | vercel env add SUPABASE_SERVICE_ROLE_KEY ${e} --force`);
-    }
+function buildRailwayCli({ url, anonKey, serviceRoleKey }: { url: string; anonKey: string; serviceRoleKey?: string }) {
+  const cliLines: string[] = [
+    '# Run in your project root after `railway link`:',
+    `railway variables --set "NEXT_PUBLIC_SUPABASE_URL=${url}" \\`,
+    `  --set "NEXT_PUBLIC_SUPABASE_ANON_KEY=${anonKey}"${serviceRoleKey ? ' \\' : ''}`,
+  ];
+  if (serviceRoleKey) {
+    cliLines.push(`  --set "SUPABASE_SERVICE_ROLE_KEY=${serviceRoleKey}"`);
   }
-  cliLines.push('vercel --prod --force');
 
   const dotenv = [
     `NEXT_PUBLIC_SUPABASE_URL=${url}`,
