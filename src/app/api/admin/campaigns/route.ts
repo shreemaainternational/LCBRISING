@@ -110,7 +110,7 @@ async function syncActivityLinks(
 
 function friendlyLinkError(message: string): string {
   if (/does not exist/i.test(message)) {
-    return 'Campaign saved, but activity links were NOT saved — the campaign_activities table is missing. Run migration 0089_content_relationships.sql on this Supabase project.';
+    return 'Campaign saved, but activity links were NOT saved — the campaign_activities table is missing. Run migration 0091_content_relationships.sql on this Supabase project.';
   }
   return `Campaign saved, but activity links were not saved: ${message}`;
 }

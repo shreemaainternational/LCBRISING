@@ -57,10 +57,8 @@ function git(args) {
   return execFileSync('git', args, { encoding: 'utf8' }).trim();
 }
 
-function cmdCheck(args) {
-  const files = loadFiles();
+function namingErrors(files) {
   const errors = [];
-
   for (const f of files) {
     if (!f.valid) errors.push(`${f.file}: name must match NNNN_lowercase_name.sql`);
   }
@@ -71,6 +69,12 @@ function cmdCheck(args) {
   for (const [v, list] of byVersion) {
     if (list.length > 1) errors.push(`duplicate version ${v}: ${list.join(', ')}`);
   }
+  return errors;
+}
+
+function cmdCheck(args) {
+  const files = loadFiles();
+  const errors = namingErrors(files);
 
   const baseIdx = args.indexOf('--base');
   if (baseIdx !== -1) {
@@ -82,9 +86,11 @@ function cmdCheck(args) {
       .filter((f) => FILE_RE.test(f));
     const baseMax = baseFiles.map((f) => f.slice(0, 4)).sort().at(-1) ?? '0000';
 
-    const added = git(['diff', '--name-only', '--diff-filter=A', mergeBase, 'HEAD', '--', DIR])
+    // --no-renames: a renumbered migration counts as a new file, so it gets
+    // the ordering and destructive-SQL checks.
+    const added = git(['diff', '--no-renames', '--name-only', '--diff-filter=A', mergeBase, 'HEAD', '--', DIR])
       .split('\n').filter(Boolean).map((p) => path.basename(p));
-    const modified = git(['diff', '--name-only', '--diff-filter=M', mergeBase, 'HEAD', '--', DIR])
+    const modified = git(['diff', '--no-renames', '--name-only', '--diff-filter=M', mergeBase, 'HEAD', '--', DIR])
       .split('\n').filter(Boolean).map((p) => path.basename(p));
 
     for (const file of added) {
@@ -166,8 +172,15 @@ async function cmdBaseline(args) {
   const idx = args.indexOf('--through');
   const through = idx !== -1 ? args[idx + 1] : null;
   if (!through || !/^\d{4}$/.test(through)) fail('baseline needs --through NNNN');
+  const all = loadFiles();
+  const naming = namingErrors(all);
+  if (naming.length) {
+    // With two files on one number, only one row could be recorded and the
+    // other would be silently treated as applied.
+    fail(`fix migration names before baselining: ${naming.join('; ')}`);
+  }
   await ensureTable();
-  const files = loadFiles().filter((f) => f.valid && f.version <= through);
+  const files = all.filter((f) => f.valid && f.version <= through);
   if (!files.length) fail(`no migrations at or below ${through}`);
   const values = files
     .map((f) => `(${lit(f.version)}, ${lit(f.name)}, ${lit(f.checksum)}, 'baseline')`)
