@@ -141,8 +141,16 @@ export function ContactForm() {
       </div>
 
       {state === 'error' && (
-        <p className="text-sm text-red-600">
-          Something went wrong — please try again or email us directly.
+        <p role="alert" className="text-sm text-red-600">
+          Your message was not sent.{' '}
+          <a
+            className="font-semibold underline"
+            href={`mailto:barodarisingstar@gmail.com?subject=${encodeURIComponent(subject || 'Website enquiry')}&body=${encodeURIComponent(message)}`}
+          >
+            Email it to us instead
+          </a>{' '}
+          or call{' '}
+          <a className="font-semibold underline" href="tel:+919712299333">+91-9712299333</a>.
         </p>
       )}
 

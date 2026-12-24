@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
+import { canOptimizeImage } from '@/lib/image-hosts';
 import { notFound, redirect, unstable_rethrow } from 'next/navigation';
 import { ArrowLeft, MapPin, Quote, ExternalLink, Megaphone } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
@@ -143,6 +144,7 @@ export default async function StoryDetailPage({
           {story.hero_image ? (
             <Image
               src={story.hero_image}
+              unoptimized={!canOptimizeImage(story.hero_image)}
               alt=""
               aria-hidden
               fill

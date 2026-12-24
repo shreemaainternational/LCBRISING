@@ -28,7 +28,7 @@ function classify(status: number, body: string): NonNullable<ClientProbe['code']
   return 'unknown';
 }
 
-async function probe(url: string, key: string): Promise<ClientProbe> {
+export async function probe(url: string, key: string, timeoutMs = 8000): Promise<ClientProbe> {
   try {
     const u = new URL('/rest/v1/districts?select=id&limit=0', url);
     const res = await fetch(u.toString(), {
@@ -40,8 +40,8 @@ async function probe(url: string, key: string): Promise<ClientProbe> {
         'Accept-Profile': 'public',
       },
       cache: 'no-store',
-      // 8s budget — we don't want the wizard to hang on a dead host.
-      signal: AbortSignal.timeout(8000),
+      // Bounded: neither the wizard nor the health check may hang on a dead host.
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (res.ok) return { ok: true, status: res.status };
     const body = await res.text().catch(() => '');

@@ -3,6 +3,7 @@
  * aggregates clubs / members / activities across every zone within
  * that region.
  */
+import { RECEIVED_COLUMNS, onlyReceived } from '@/lib/donations/received';
 import { redirect } from 'next/navigation';
 import { getCurrentMember } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -96,7 +97,7 @@ export async function getRegionKpis(regionId: string): Promise<RegionKpis & { zo
   const [{ count: memberCount }, { data: acts }, { data: dons }, { data: vols }] = await Promise.all([
     db.from('members').select('*', { count: 'exact', head: true }).in('club_id', clubIds).is('deleted_at', null),
     db.from('activities').select('beneficiaries, amount_raised, sponsorship_amount, service_hours').in('club_id', clubIds),
-    db.from('donations').select('amount'),
+    db.from('donations').select(`amount, ${RECEIVED_COLUMNS}`),
     db.from('volunteer_logs').select('hours'),
   ]);
 
@@ -111,7 +112,7 @@ export async function getRegionKpis(regionId: string): Promise<RegionKpis & { zo
     ),
     fundsRaised:
       (acts ?? []).reduce((a, b) => a + Number(b.amount_raised ?? 0) + Number(b.sponsorship_amount ?? 0), 0)
-      + (dons ?? []).reduce((a, b) => a + Number(b.amount), 0),
+      + onlyReceived(dons).reduce((a, b) => a + Number(b.amount), 0),
     beneficiaries: (acts ?? []).reduce((a, b) => a + (b.beneficiaries ?? 0), 0),
     zoneIds,
   };

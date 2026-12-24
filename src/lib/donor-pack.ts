@@ -4,6 +4,7 @@
  * /api/cron/donor-pack on the first Sunday of April for the year that
  * just ended.
  */
+import { RECEIVED_COLUMNS, onlyReceived } from '@/lib/donations/received';
 import PDFDocument from 'pdfkit';
 import { createAdminClient } from '@/lib/supabase/server';
 import { sendEmail } from '@/lib/email';
@@ -45,14 +46,17 @@ export interface DonorGroup {
 
 export async function groupDonationsByDonor(fy: FiscalYear): Promise<DonorGroup[]> {
   const db = createAdminClient();
-  const { data } = await db.from('donations')
-    .select('id, donor_name, donor_email, donor_pan, amount, campaign, receipt_no, created_at')
+  const { data, error } = await db.from('donations')
+    .select(`id, donor_name, donor_email, donor_pan, amount, campaign, receipt_no, created_at, ${RECEIVED_COLUMNS}`)
     .gte('created_at', fy.start.toISOString())
     .lte('created_at', fy.end.toISOString())
     .order('created_at', { ascending: true });
 
+  // A tax statement must not silently go out empty or partial.
+  if (error) throw new Error(`Could not load donations: ${error.message}`);
+
   const map = new Map<string, DonorGroup>();
-  for (const d of (data ?? []) as DonationRow[]) {
+  for (const d of onlyReceived(data) as DonationRow[]) {
     if (!d.donor_email) continue; // need an address to send the pack
     const key = d.donor_email.toLowerCase().trim();
     if (!map.has(key)) {

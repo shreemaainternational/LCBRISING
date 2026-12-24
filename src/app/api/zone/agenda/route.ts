@@ -19,7 +19,7 @@ export async function GET() {
   const ctx = await requireZoneChair();
   const { data, error } = await createAdminClient()
     .from('zone_agenda')
-    .select('*, owner:members(name)')
+    .select('*, owner:members!zone_agenda_owner_member_id_fkey(name)')
     .eq('zone_id', ctx.zone.id)
     .order('is_pinned', { ascending: false })
     .order('scheduled_at', { ascending: true, nullsFirst: false })

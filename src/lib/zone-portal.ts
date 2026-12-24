@@ -4,6 +4,7 @@
  * scoped to that zone, and compute the club performance scores +
  * alerts shown on the dashboard.
  */
+import { RECEIVED_COLUMNS, onlyReceived } from '@/lib/donations/received';
 import { redirect } from 'next/navigation';
 import { getCurrentMember } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -162,14 +163,13 @@ export async function getZoneKpis(zoneId: string): Promise<{ kpis: ZoneKpis; clu
       .in('club_id', clubIds).is('deleted_at', null),
     db.from('activities').select('beneficiaries, amount_raised, sponsorship_amount, service_hours')
       .in('club_id', clubIds),
-    db.from('donations').select('amount').in('club_id', clubIds).is('payment_id', null).limit(1)
-      .then(() => db.from('donations').select('amount, payment_id, created_at')), // donations don't have club_id; total chapter
+    db.from('donations').select(`amount, ${RECEIVED_COLUMNS}`), // donations don't have club_id; total chapter
     db.from('volunteer_logs').select('hours, member_id'),
   ]);
 
   const beneficiaries = (acts ?? []).reduce((a, b) => a + (b.beneficiaries ?? 0), 0);
   const activityFunds = (acts ?? []).reduce((a, b) => a + Number(b.amount_raised ?? 0) + Number(b.sponsorship_amount ?? 0), 0);
-  const donationFunds = (dons ?? []).reduce((a, b) => a + Number(b.amount), 0);
+  const donationFunds = onlyReceived(dons).reduce((a, b) => a + Number(b.amount), 0);
   const volunteerHours = Math.round(
     (vols ?? []).reduce((a, b) => a + Number(b.hours ?? 0), 0)
     + (acts ?? []).reduce((a, b) => a + Number(b.service_hours ?? 0), 0),

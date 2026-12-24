@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { sendEmail } from '@/lib/email';
+import { escape, sendEmail } from '@/lib/email';
 import { rateLimit, clientIp } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -24,19 +24,25 @@ export async function POST(req: Request) {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: 'invalid' }, { status: 400 });
 
+  const { name, email, phone, message } = parsed.data;
+  let sent = true;
   try {
     await sendEmail({
-      to: process.env.ADMIN_BOOTSTRAP_EMAIL ?? 'contact@barodarisingstar.com',
-      subject: `Contact form: ${parsed.data.name}`,
-      html: `<p>From: ${parsed.data.name} (${parsed.data.email}, ${parsed.data.phone ?? '-'})</p>
-             <p>${parsed.data.message.replace(/\n/g, '<br/>')}</p>`,
+      to: process.env.ADMIN_BOOTSTRAP_EMAIL ?? 'barodarisingstar@gmail.com',
+      replyTo: email,
+      subject: `Contact form: ${name}`,
+      html: `<p>From: ${escape(name)} (${escape(email)}, ${escape(phone ?? '-')})</p>
+             <p>${escape(message).replace(/\n/g, '<br/>')}</p>`,
     });
   } catch (err) {
+    sent = false;
     console.error('contact send failed', err);
   }
 
   if (isForm) {
-    return NextResponse.redirect(new URL('/contact?sent=1', req.url), 303);
+    return NextResponse.redirect(new URL(sent ? '/contact?sent=1' : '/contact?error=1', req.url), 303);
   }
+  // Never tell a visitor their message arrived when nobody received it.
+  if (!sent) return NextResponse.json({ error: 'not delivered' }, { status: 503 });
   return NextResponse.json({ ok: true });
 }

@@ -1,13 +1,48 @@
 import { NextResponse } from 'next/server';
+import type { z } from 'zod';
 import { donationIntentSchema } from '@/lib/validation/schemas';
 import { createOrder } from '@/lib/razorpay';
 import { initiatePayment, phonepeConfigured } from '@/lib/phonepe';
 import { createAdminClient } from '@/lib/supabase/server';
 import { rateLimit, clientIp } from '@/lib/rate-limit';
 import { buildReceiptNo } from '@/lib/utils';
-import { env } from '@/lib/env';
+import { env, integrations } from '@/lib/env';
+import { buildUpiString, getUpiConfig } from '@/lib/upi';
+import { renderQrDataUrl } from '@/lib/qr';
 
 export const runtime = 'nodejs';
+
+async function recordUpiPledge(data: z.infer<typeof donationIntentSchema>, receiptNo: string): Promise<boolean> {
+  try {
+    const db = createAdminClient();
+    // Payment first: if the second insert fails, what is left is an unpaid
+    // payment row, never a donation that looks like recorded cash.
+    const { data: payment, error: payErr } = await db.from('payments')
+      .insert({ type: 'donation', amount: data.amount, status: 'created', method: 'manual', receipt_no: receiptNo })
+      .select('id').single();
+    if (payErr || !payment) throw new Error(payErr?.message ?? 'payment insert failed');
+    const { data: donation, error: donErr } = await db.from('donations')
+      .insert({
+        donor_name: data.donor_name,
+        donor_email: data.donor_email ?? null,
+        donor_phone: data.donor_phone ?? null,
+        donor_pan: data.donor_pan ?? null,
+        amount: data.amount,
+        campaign: data.campaign ?? null,
+        message: data.message ?? null,
+        is_anonymous: data.is_anonymous,
+        receipt_no: receiptNo,
+        payment_id: payment.id,
+      })
+      .select('id').single();
+    if (donErr || !donation) throw new Error(donErr?.message ?? 'donation insert failed');
+    await db.from('payments').update({ donation_id: donation.id }).eq('id', payment.id);
+    return true;
+  } catch (err) {
+    console.error('[donate] UPI pledge not recorded:', err instanceof Error ? err.message : err);
+    return false;
+  }
+}
 
 export async function POST(req: Request) {
   const limit = rateLimit(`donate:${clientIp(req)}`, 20, 60_000);
@@ -19,9 +54,33 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Invalid input', details: parsed.error.flatten() }, { status: 400 });
   }
   const data = parsed.data;
-  const supabase = createAdminClient();
+
+  // Refuse before writing anything, so an unavailable gateway doesn't leave
+  // an abandoned donation row behind on every click.
+  const available = { razorpay: integrations.razorpay, phonepe: phonepeConfigured(), upi: integrations.upi };
+  if (!available[data.method]) {
+    return NextResponse.json({ error: 'This payment method is not available right now.' }, { status: 503 });
+  }
 
   const receiptNo = buildReceiptNo('DON');
+
+  // --- UPI QR: the donor pays from their own app, an admin confirms the UTR.
+  // The donor can still pay when the database is down; they are told to send
+  // us the reference because we have no record to match it to.
+  if (data.method === 'upi') {
+    const recorded = await recordUpiPledge(data, receiptNo);
+    const upiUrl = buildUpiString({ amount: data.amount, invoiceNo: receiptNo, note: `Donation ${receiptNo}` });
+    return NextResponse.json({
+      method: 'upi',
+      recorded,
+      receipt_no: receiptNo,
+      upi_url: upiUrl,
+      upi_id: getUpiConfig().vpa,
+      qr: await renderQrDataUrl(upiUrl),
+    });
+  }
+
+  const supabase = createAdminClient();
 
   // Insert provisional donation row
   const { data: donation, error: donErr } = await supabase
@@ -65,9 +124,6 @@ export async function POST(req: Request) {
 
   // --- PhonePe PAY_PAGE flow -------------------------------------------
   if (data.method === 'phonepe') {
-    if (!phonepeConfigured()) {
-      return NextResponse.json({ error: 'PhonePe not configured' }, { status: 503 });
-    }
     const result = await initiatePayment({
       merchantTransactionId: receiptNo,
       merchantUserId: `DON-${donation.id.slice(0, 12)}`,

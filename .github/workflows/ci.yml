@@ -2,7 +2,7 @@ name: CI
 
 # Railway deploys main only after every check suite on the commit passes
 # ("Wait for CI"), so this workflow is the production gate:
-#   PR:           lint → typecheck → build → migration checks
+#   PR:           lint → typecheck → tests → migration checks → build
 #   push to main: same checks → apply pending Supabase migrations
 # A failed migration fails this run, which blocks the Railway deploy.
 
@@ -26,12 +26,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - name: Install locked dependencies
         run: npm ci
@@ -39,6 +39,8 @@ jobs:
         run: npm run lint
       - name: Type check
         run: npm run typecheck
+      - name: Tests
+        run: npm test
       - name: Migration checks
         env:
           ALLOW_DESTRUCTIVE: ${{ contains(github.event.pull_request.labels.*.name, 'migration:destructive-approved') && '1' || '0' }}
@@ -62,12 +64,12 @@ jobs:
       group: supabase-production-migrations
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
       - name: Apply pending migrations to production
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

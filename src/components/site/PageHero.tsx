@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { canOptimizeImage } from '@/lib/image-hosts';
 import { Star } from 'lucide-react';
 
 /**
@@ -31,6 +32,7 @@ export function PageHero({
         <>
           <Image
             src={backgroundImage}
+              unoptimized={!canOptimizeImage(backgroundImage)}
             alt=""
             aria-hidden
             fill

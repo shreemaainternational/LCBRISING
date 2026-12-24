@@ -26,7 +26,7 @@ export default async function MobileNetworking({ searchParams }: Props) {
   const db = createAdminClient();
 
   const { data: members } = await db.from('members')
-    .select('id, name, email, phone, role, club_id, clubs(name)')
+    .select('id, name, email, phone, role, club_id, clubs!members_club_id_fkey(name)')
     .is('deleted_at', null)
     .order('name')
     .limit(50);

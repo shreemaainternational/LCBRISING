@@ -1,3 +1,4 @@
+import { RECEIVED_COLUMNS, onlyReceived } from '@/lib/donations/received';
 import Link from 'next/link';
 import { createClient, createAdminClient } from '@/lib/supabase/server';
 import { requireAdminPage } from '@/lib/auth';
@@ -34,7 +35,6 @@ async function getDashboardData() {
     { data: donations },
     { count: activities },
     { data: pendingDues },
-    { data: recentDonations },
     { data: activityRows },
     { count: actPending },
     { count: actChanges },
@@ -47,10 +47,9 @@ async function getDashboardData() {
     supabase.from('members').select('*', { count: 'exact', head: true }).is('deleted_at', null).eq('status', 'active'),
     supabase.from('members').select('*', { count: 'exact', head: true }).is('deleted_at', null).eq('status', 'lapsed'),
     supabase.from('members').select('*', { count: 'exact', head: true }).is('deleted_at', null).eq('status', 'pending'),
-    supabase.from('donations').select('amount, created_at'),
+    supabase.from('donations').select(`id, donor_name, amount, created_at, ${RECEIVED_COLUMNS}`).order('created_at', { ascending: false }),
     supabase.from('activities').select('*', { count: 'exact', head: true }),
     supabase.from('dues').select('amount').eq('status', 'pending'),
-    supabase.from('donations').select('id, donor_name, amount, created_at').order('created_at', { ascending: false }).limit(5),
     supabase.from('activities').select('category, beneficiaries, service_hours'),
     countActivities('pending'),
     countActivities('changes_requested'),
@@ -60,7 +59,8 @@ async function getDashboardData() {
     supabase.from('beneficiaries').select('*', { count: 'exact', head: true }).is('deleted_at', null),
   ]);
 
-  const totalDonations = (donations ?? []).reduce((s, d) => s + Number(d.amount), 0);
+  const received = onlyReceived(donations);
+  const totalDonations = received.reduce((s, d) => s + Number(d.amount), 0);
   const pendingDuesAmt = (pendingDues ?? []).reduce((s, d) => s + Number(d.amount), 0);
 
   const trend = new Map<string, number>();
@@ -69,7 +69,7 @@ async function getDashboardData() {
     d.setMonth(d.getMonth() - i);
     trend.set(d.toLocaleString('en-IN', { month: 'short', year: '2-digit' }), 0);
   }
-  for (const d of donations ?? []) {
+  for (const d of received) {
     const dt = new Date(d.created_at);
     const key = dt.toLocaleString('en-IN', { month: 'short', year: '2-digit' });
     if (trend.has(key)) trend.set(key, (trend.get(key) ?? 0) + Number(d.amount));
@@ -101,7 +101,7 @@ async function getDashboardData() {
     pendingDuesAmt,
     pendingDuesCount: pendingDues?.length ?? 0,
     activities: activities ?? 0,
-    recentDonations: recentDonations ?? [],
+    recentDonations: received.slice(0, 5),
     trend: Array.from(trend.entries()).map(([month, amount]) => ({ month, amount })),
     catChart,
     peopleServed,

@@ -58,7 +58,9 @@ export function isCronAuthConfigured(): boolean {
  */
 export async function verifyCronAuth(req: Request): Promise<boolean> {
   const expected = await loadCronSecret();
-  if (!expected) return true; // no secret configured → leave the door open in dev
+  // No secret known (never set, or the database that holds it is down): these
+  // jobs send email and publish posts, so only dev may run them unguarded.
+  if (!expected) return process.env.NODE_ENV !== 'production';
   const url = new URL(req.url);
   const provided =
     url.searchParams.get('secret') ??

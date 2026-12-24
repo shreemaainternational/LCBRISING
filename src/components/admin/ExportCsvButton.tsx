@@ -3,17 +3,22 @@
 import { useState } from 'react';
 import { Download, Check } from 'lucide-react';
 
+/**
+ * Plain data only: these cross from server pages into this client component,
+ * and React rejects functions there. Compute derived values into `rows`.
+ */
 export type CsvColumn<T> = {
   key: keyof T | string;
   label: string;
-  /** Optional value accessor for computed/nested fields. */
-  get?: (row: T) => unknown;
 };
 
 function cell(value: unknown): string {
   if (value == null) return '';
-  const s =
+  let s =
     typeof value === 'object' ? JSON.stringify(value) : String(value);
+  // Donor names etc. are typed by the public: stop Excel running them as
+  // formulas. Numbers and +91 phone numbers are left alone.
+  if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d\s.-]+$/.test(s)) s = `'${s}`;
   // Escape for CSV: wrap in quotes and double any embedded quotes when the
   // value contains a comma, quote, or newline.
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -41,7 +46,7 @@ export function ExportCsvButton<T extends Record<string, unknown>>({
     const body = rows
       .map((r) =>
         columns
-          .map((c) => cell(c.get ? c.get(r) : (r as Record<string, unknown>)[c.key as string]))
+          .map((c) => cell((r as Record<string, unknown>)[c.key as string]))
           .join(','),
       )
       .join('\n');

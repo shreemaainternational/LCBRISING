@@ -1,3 +1,4 @@
+import { RECEIVED_COLUMNS, onlyReceived } from '@/lib/donations/received';
 import type { ReportFilters, ReportPeriod } from './types';
 import { createAdminClient } from '@/lib/supabase/server';
 
@@ -25,13 +26,13 @@ export async function fetchActivities(p: ReportPeriod, f: ReportFilters = {}) {
   return data ?? [];
 }
 
-/** Donations raw. */
+/** Donations actually received (abandoned online attempts excluded). */
 export async function fetchDonations(p: ReportPeriod, f: ReportFilters = {}) {
-  let q = db().from('donations').select('*')
+  let q = db().from('donations').select(`*, ${RECEIVED_COLUMNS}`)
     .gte('created_at', isoStart(p)).lte('created_at', isoEnd(p));
   if (f.campaign) q = q.eq('campaign', f.campaign);
   const { data } = await q.order('created_at', { ascending: false });
-  return data ?? [];
+  return onlyReceived(data);
 }
 
 /** Dues paid in period. */
@@ -59,7 +60,7 @@ export async function fetchEvents(p: ReportPeriod) {
 }
 
 export async function fetchVolunteerLogs(p: ReportPeriod, f: ReportFilters = {}) {
-  let q = db().from('volunteer_logs').select('*, members(name, email)')
+  let q = db().from('volunteer_logs').select('*, members!volunteer_logs_member_id_fkey(name, email)')
     .gte('logged_for_date', p.start.toISOString().slice(0, 10))
     .lte('logged_for_date', p.end.toISOString().slice(0, 10));
   if (f.memberId) q = q.eq('member_id', f.memberId);

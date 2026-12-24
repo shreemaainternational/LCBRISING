@@ -10,7 +10,9 @@ function readEnv(url, anon, serviceRole) {
     '--import', 'tsx',
     '--input-type=module',
     '--eval',
-    `import { env, getSupabaseEnvReport } from ${JSON.stringify(moduleUrl)};
+    `import * as loaded from ${JSON.stringify(moduleUrl)};
+     // tsx exposes env.ts as CommonJS on some Node versions, as ESM on others.
+     const { env, getSupabaseEnvReport } = loaded.env ? loaded : loaded.default;
      console.log(JSON.stringify({ url: env.NEXT_PUBLIC_SUPABASE_URL, anon: env.NEXT_PUBLIC_SUPABASE_ANON_KEY, serviceRole: env.SUPABASE_SERVICE_ROLE_KEY, report: getSupabaseEnvReport() }));`,
   ], {
     env: {

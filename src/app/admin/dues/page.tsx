@@ -42,7 +42,7 @@ export default async function DuesPage({ searchParams }: Props) {
     getClubCompliance(),
     getDuesAgeing(),
     db.from('dues_invoices')
-      .select('id, tier, invoice_no, period_label, amount, amount_paid, amount_outstanding, currency, status, due_date, member_id, club_id, members(name,email), clubs(name)')
+      .select('id, tier, invoice_no, period_label, amount, amount_paid, amount_outstanding, currency, status, due_date, member_id, club_id, members!dues_invoices_member_id_fkey(name,email), clubs(name)')
       .eq('tier', tier)
       .order('due_date', { ascending: false })
       .limit(100),
@@ -71,15 +71,19 @@ export default async function DuesPage({ searchParams }: Props) {
         <div className="flex flex-wrap gap-2">
           {!!invoices?.length && (
             <ExportCsvButton
-              rows={invoices}
+              rows={invoices.map((r) => ({
+                ...r,
+                member: (r.members as { name?: string } | null)?.name ?? '',
+                club: (r.clubs as { name?: string } | null)?.name ?? '',
+              }))}
               filename={`dues-${tier}`}
               label="Dues CSV"
               columns={[
                 { key: 'invoice_no', label: 'Invoice No' },
                 { key: 'tier', label: 'Tier' },
                 { key: 'period_label', label: 'Period' },
-                { key: 'member', label: 'Member', get: (r) => (r.members as { name?: string } | null)?.name ?? '' },
-                { key: 'club', label: 'Club', get: (r) => (r.clubs as { name?: string } | null)?.name ?? '' },
+                { key: 'member', label: 'Member' },
+                { key: 'club', label: 'Club' },
                 { key: 'amount', label: 'Amount' },
                 { key: 'amount_paid', label: 'Paid' },
                 { key: 'amount_outstanding', label: 'Outstanding' },

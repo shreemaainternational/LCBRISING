@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import { unstable_rethrow } from 'next/navigation';
 import { CheckCircle2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
-import { isSupabaseConfigured } from '@/lib/env';
-import { DonateForm, type DonateCampaign } from './DonateForm';
+import { integrations, isSupabaseConfigured } from '@/lib/env';
+import { DonateForm, type DonateCampaign, type DonateMethod } from './DonateForm';
 import { PageHero, PAGE_HERO_BG } from '@/components/site/PageHero';
 
 export const metadata: Metadata = {
@@ -66,6 +66,12 @@ export default async function DonatePage({
   const raw = (await searchParams).campaign;
   const campaign = await loadTargetCampaign(Array.isArray(raw) ? raw[0] : raw);
 
+  // Offer only methods that can take money today.
+  const methods: DonateMethod[] = [];
+  if (integrations.razorpay) methods.push('razorpay');
+  if (integrations.phonepe) methods.push('phonepe');
+  if (integrations.upi) methods.push('upi');
+
   return (
     <>
       <PageHero
@@ -77,7 +83,7 @@ export default async function DonatePage({
       {/* Form + Impact */}
       <section className="container-page py-16 md:py-20">
         <div className="grid lg:grid-cols-[1.3fr_1fr] gap-8">
-          <DonateForm campaign={campaign} />
+          <DonateForm campaign={campaign} methods={methods} />
 
           <div>
             <h2 className="text-2xl font-bold text-navy-800 mb-6">Your Impact</h2>

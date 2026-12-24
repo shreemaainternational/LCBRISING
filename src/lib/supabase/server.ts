@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import { createClient as createServiceClient, type SupabaseClient } from '@supabase/supabase-js';
 import { env, requireSupabaseEnv } from '@/lib/env';
+import { boundedFetch } from '@/lib/supabase/fetch';
 
 /**
  * Server-side Supabase client bound to the user's auth cookies.
@@ -19,6 +20,7 @@ export async function createClient() {
       // project default that may not include "public". This prevents
       // the cryptic "Invalid schema: public" error from supabase-js.
       db: { schema: 'public' },
+      global: { fetch: boundedFetch },
       cookies: {
         getAll() {
           return cookieStore.getAll();
@@ -73,6 +75,7 @@ export function createAdminClient() {
     {
       auth: { persistSession: false, autoRefreshToken: false },
       db: { schema: 'public' },
+      global: { fetch: boundedFetch },
     },
   );
 }

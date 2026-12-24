@@ -35,10 +35,11 @@ const SPECS: Record<string, EntitySpec> = {
     ],
   },
   officers: {
-    table: 'club_officers',
-    select: 'id, club_id, member_id, role, term_start, term_end, status, source_id',
+    table: 'officers',
+    select: 'id, scope_kind, scope_id, member_id, role, term_start, term_end, status, source_id',
     columns: [
-      { key: 'id' }, { key: 'club_id' }, { key: 'member_id' },
+      { key: 'id' }, { key: 'scope_kind' }, { key: 'scope_id' },
+      { key: 'club_id', map: (o) => (o.scope_kind === 'club' ? String(o.scope_id ?? '') : '') }, { key: 'member_id' },
       { key: 'role' }, { key: 'term_start' }, { key: 'term_end' },
       { key: 'status' }, { key: 'source_id' },
     ],
@@ -55,20 +56,20 @@ const SPECS: Record<string, EntitySpec> = {
   },
   dues: {
     table: 'dues_invoices',
-    select: 'id, club_id, tier, period_label, amount, currency, due_date, status, paid_at, paid_amount',
+    select: 'id, club_id, tier, period_label, amount, currency, due_date, status, paid_at, amount_paid',
     columns: [
       { key: 'id' }, { key: 'club_id' }, { key: 'tier' }, { key: 'period_label' },
       { key: 'amount' }, { key: 'currency' }, { key: 'due_date' },
-      { key: 'status' }, { key: 'paid_at' }, { key: 'paid_amount' },
+      { key: 'status' }, { key: 'paid_at' }, { key: 'amount_paid' },
     ],
   },
   awards: {
     table: 'awards',
-    select: 'id, member_id, club_id, type, level, awarded_on, citation, source_id',
+    select: 'id, member_id, award_name, category, award_year, awarded_on, awarded_by, source_id, members!awards_member_id_fkey(club_id)',
     columns: [
-      { key: 'id' }, { key: 'member_id' }, { key: 'club_id' },
-      { key: 'type' }, { key: 'level' }, { key: 'awarded_on' },
-      { key: 'citation' }, { key: 'source_id' },
+      { key: 'id' }, { key: 'member_id' }, { key: 'club_id', map: (a) => (a.members as { club_id?: string | null } | null)?.club_id },
+      { key: 'award_name' }, { key: 'category' }, { key: 'award_year' }, { key: 'awarded_on' },
+      { key: 'awarded_by' }, { key: 'source_id' },
     ],
   },
 };
